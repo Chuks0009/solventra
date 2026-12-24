@@ -1,5 +1,15 @@
 import { supabase } from "@/integrations/supabase/client";
 
+/**
+ * True when the Supabase client points at a real project. Read from the client
+ * itself, not from env vars, because Lovable may regenerate client.ts with the
+ * project URL written in directly.
+ */
+export const isBackendConfigured = (() => {
+  const url = String((supabase as unknown as { supabaseUrl?: unknown }).supabaseUrl ?? "");
+  return /^https?:\/\//.test(url) && !url.includes("backend-not-configured");
+})();
+
 export interface ActionResult {
   ok: boolean;
   error?: string;

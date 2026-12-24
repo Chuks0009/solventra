@@ -3,8 +3,8 @@ import { persist } from "zustand/middleware";
 import type { Session } from "@supabase/supabase-js";
 import { INSTRUMENT_MAP, FX_TO_USD, toUSD, type Instrument } from "@/data/instruments";
 import { getPrice, assetPriceUSD, useMarket } from "@/store/market";
-import { supabase, isBackendConfigured } from "@/integrations/supabase/client";
-import { callFunction, callRpc, type ActionResult } from "@/lib/backend";
+import { supabase } from "@/integrations/supabase/client";
+import { callFunction, callRpc, isBackendConfigured, type ActionResult } from "@/lib/backend";
 import { uid } from "@/lib/format";
 
 export type { ActionResult } from "@/lib/backend";
