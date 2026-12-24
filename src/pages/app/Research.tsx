@@ -199,7 +199,7 @@ export default function Research() {
         <div className="panel border-glow sticky top-20 flex h-[640px] flex-col overflow-hidden">
           <div className="flex items-center gap-3 border-b border-border/60 p-4">
             <div className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-primary to-success"><Sparkles className="h-4 w-4 text-white" /></div>
-            <div><div className="font-medium">NEXORA Intelligence</div><div className="text-[11px] text-muted-foreground">Research assistant · demo (rule-based)</div></div>
+            <div><div className="font-medium">Solventra Intelligence</div><div className="text-[11px] text-muted-foreground">Research assistant · demo (rule-based)</div></div>
           </div>
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
             {msgs.map((m, k) => (

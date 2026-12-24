@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { INSTRUMENTS, INSTRUMENT_MAP, ASSET_CLASS_LABEL, FX_TO_USD, type AssetClass } from "@/data/instruments";
 import { useMarket, changePct } from "@/store/market";
-import { useAccount, multiplierOf } from "@/store/account";
+import { useAccount, multiplierOf, isLiveTradable } from "@/store/account";
 import { usePortfolio } from "@/hooks/usePortfolio";
 import { TIMEFRAMES, type Timeframe, mulberry32, hashString } from "@/lib/sim";
 import { useCandles } from "@/hooks/useCandles";
@@ -68,7 +68,7 @@ export default function Trade() {
           ))}
           <Link to="/app/options" className="rounded-lg px-3 py-1.5 text-[13px] font-medium text-muted-foreground hover:text-foreground">Options</Link>
         </div>
-        <SimBadge className="ml-auto" label="Simulated execution" />
+        {!isLiveTradable(inst) && <SimBadge className="ml-auto" label="Indicative prices · live trading soon" />}
       </div>
 
       <div className="panel mx-2 mb-3 flex flex-wrap items-center gap-x-8 gap-y-3 px-4 py-3">
@@ -266,7 +266,7 @@ function OrderBook({ instId, price, decimals }: { instId: string; price: number;
   return (
     <div className="panel overflow-hidden">
       <div className="flex items-center justify-between border-b border-border/60 px-3 py-2.5 text-[13px] font-medium">
-        Order book <span className="text-[10px] font-normal text-muted-foreground">Simulated depth</span>
+        Order book <span className="text-[10px] font-normal text-muted-foreground">Indicative depth</span>
       </div>
       <div className="grid grid-cols-3 px-3 py-1.5 text-[11px] text-muted-foreground">
         <span>Price</span><span className="text-right">Size</span><span className="text-right">Total</span>
@@ -319,9 +319,9 @@ function BottomTabs({ instId }: { instId: string }) {
   const history = orders.filter((o) => !(o.status === "accepted" || o.status === "triggered"));
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  const closeMargin = (id: string, qty: number) => {
-    const r = placeOrder({ instrumentId: id, side: qty > 0 ? "sell" : "buy", type: "market", qty: Math.abs(qty) });
-    r.ok ? toast.success("Position closed (simulated)") : toast.error(r.error);
+  const closeMargin = async (id: string, qty: number) => {
+    const r = await placeOrder({ instrumentId: id, side: qty > 0 ? "sell" : "buy", type: "market", qty: Math.abs(qty) });
+    r.ok ? toast.success("Position closed") : toast.error(r.error);
   };
 
   return (

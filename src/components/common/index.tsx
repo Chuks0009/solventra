@@ -10,7 +10,7 @@ import { CURRENCY_META } from "@/data/instruments";
 /* ── Logo ───────────────────────────────────────────── */
 export function Logo({ className, compact }: { className?: string; compact?: boolean }) {
   return (
-    <Link to="/" className={cn("flex items-center gap-2.5 select-none", className)} aria-label="NEXORA home">
+    <Link to="/" className={cn("flex items-center gap-2.5 select-none", className)} aria-label="Solventra home">
       <svg viewBox="0 0 32 32" className="h-8 w-8 shrink-0" aria-hidden>
         <defs>
           <linearGradient id="nx-g" x1="0" y1="0" x2="1" y2="1">
@@ -19,16 +19,41 @@ export function Logo({ className, compact }: { className?: string; compact?: boo
           </linearGradient>
         </defs>
         <rect x="1" y="1" width="30" height="30" rx="9" fill="hsl(var(--surface-2))" stroke="hsl(var(--border))" />
-        <path d="M9.5 22.5V9.5l13 13V9.5" fill="none" stroke="url(#nx-g)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M21 11.2c-.9-1.4-2.6-2.2-4.8-2.2-2.9 0-4.9 1.5-4.9 3.6 0 5 10.4 2.6 10.4 7.6 0 2.2-2.1 3.8-5.3 3.8-2.4 0-4.4-.9-5.5-2.5" fill="none" stroke="url(#nx-g)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      {!compact && <span className="font-display text-[19px] font-semibold tracking-[0.14em]">NEXORA</span>}
+      {!compact && <span className="font-display text-[19px] font-semibold tracking-[0.14em]">SOLVENTRA</span>}
     </Link>
   );
 }
 
-/* ── Asset icon (brand-neutral monogram) ─────────────── */
+/* ── Asset icon: real coin logo when we ship one, else a monogram ── */
+const COIN_LOGOS: Record<string, string> = {
+  BTC: "btc.svg", ETH: "eth.svg", SOL: "sol.svg", XRP: "xrp.svg", BNB: "bnb.svg", ADA: "ada.svg",
+  DOGE: "doge.svg", TRX: "trx.svg", AVAX: "avax.svg", LINK: "link.svg", DOT: "dot.svg", LTC: "ltc.svg",
+  BCH: "bch.svg", XLM: "xlm.svg", TON: "ton.png", SUI: "sui.png", APT: "apt.png", NEAR: "near.jpg",
+  UNI: "uni.svg", AAVE: "aave.svg", ATOM: "atom.svg", ETC: "etc.svg", FIL: "fil.svg", ARB: "arb.jpg",
+  OP: "op.png", ICP: "icp.svg", USDC: "usdc.svg", USDT: "usdt.svg", PAXG: "paxg.svg",
+};
+
 export function AssetIcon({ inst, symbol, color, size = 36, className }: { inst?: Instrument; symbol?: string; color?: string; size?: number; className?: string }) {
   const sym = inst?.symbol ?? symbol ?? "?";
+  const logo = COIN_LOGOS[sym];
+  const [broken, setBroken] = useState(false);
+  if (logo && !broken) {
+    return (
+      <img
+        src={`/coins/${logo}`}
+        alt=""
+        aria-hidden
+        width={size}
+        height={size}
+        loading="lazy"
+        onError={() => setBroken(true)}
+        className={cn("shrink-0 rounded-full object-cover", className)}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   const flag = CURRENCY_META[sym]?.flag;
   const col = inst?.color ?? color ?? "hsl(var(--primary))";
   const label = inst?.assetClass === "forex" ? sym.split("/")[0] : sym.replace(/[^A-Z0-9]/gi, "");

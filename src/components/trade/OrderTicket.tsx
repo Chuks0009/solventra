@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, Info, Lock } from "lucide-react";
+import { AlertTriangle, Check, Info, Loader2, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -7,9 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { INSTRUMENT_MAP, FX_TO_USD } from "@/data/instruments";
 import { useQuote } from "@/store/market";
-import { useAccount, balancesOf, feeFor, isMarginProduct, marginRequirement, multiplierOf, assetKeyFor, type OrderSide, type OrderType, marginUsed } from "@/store/account";
+import { useAccount, balancesOf, feeFor, isMarginProduct, isLiveTradable, marginRequirement, multiplierOf, assetKeyFor, type OrderSide, type OrderType, marginUsed } from "@/store/account";
 import { fmtMoney, fmtQty } from "@/lib/format";
-import { SimBadge } from "@/components/common";
 
 const TYPES: { v: OrderType; l: string }[] = [
   { v: "market", l: "Market" },
@@ -33,6 +32,8 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
   const [stop, setStop] = useState("");
   const [tif, setTif] = useState<"GTC" | "IOC" | "FOK" | "DAY">("GTC");
   const [preview, setPreview] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [fundFromNgn, setFundFromNgn] = useState(true);
 
   useEffect(() => {
     setSide(initialSide);
@@ -49,7 +50,11 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
   const bal = useMemo(() => balancesOf(ledger), [ledger]);
   const ccy = inst.quote;
   const key = assetKeyFor(inst);
-  const available = margin ? (bal.USD ?? 0) - marginUsed(positions) : side === "buy" ? bal[ccy] ?? 0 : bal[key] ?? 0;
+  // Buying in USD can draw on the naira balance, converted at the live rate (0.3% spread).
+  const ngnAsQuote = ccy === "USD" ? (bal.NGN ?? 0) * (FX_TO_USD.NGN ?? 0) * (1 - 0.003) : 0;
+  const canTopUp = !margin && side === "buy" && ngnAsQuote > 0.01;
+  const useTopUp = canTopUp && fundFromNgn;
+  const available = margin ? (bal.USD ?? 0) - marginUsed(positions) : side === "buy" ? (bal[ccy] ?? 0) + (useTopUp ? ngnAsQuote : 0) : bal[key] ?? 0;
   const position = positions[instrumentId]?.qty ?? 0;
 
   const qn = parseFloat(qty) || 0;
@@ -77,11 +82,17 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
     }
   };
 
-  const blocked =
-    !user ? "Sign in to trade" : user.kycStatus !== "verified" ? "Identity verification required" : margin && !user.derivativesApproved && user.classification === "retail" ? "Appropriateness assessment required" : null;
+  const blocked = !user
+    ? "Sign in to trade"
+    : !isLiveTradable(inst)
+      ? "Live trading opens soon for this market"
+      : user.status !== "active"
+        ? "Account restricted. Contact support"
+        : null;
 
-  const submit = () => {
-    const r = placeOrder({
+  const submit = async () => {
+    setBusy(true);
+    const r = await placeOrder({
       instrumentId,
       side,
       type,
@@ -89,9 +100,11 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
       limitPrice: type === "limit" || type === "stop_limit" ? parseFloat(limit) : undefined,
       stopPrice: type === "stop" || type === "stop_limit" ? parseFloat(stop) : undefined,
       tif,
+      fundFrom: useTopUp && type === "market" ? "NGN" : undefined,
     });
+    setBusy(false);
     if (r.ok) {
-      toast.success(type === "market" ? "Order filled (simulated)" : "Order accepted (simulated)", {
+      toast.success(type === "market" ? "Order filled" : "Order placed", {
         description: `${side === "buy" ? "Buy" : "Sell"} ${fmtQty(qn)} ${inst.symbol} · ${r.id}`,
       });
       setQty("");
@@ -110,7 +123,6 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="font-medium">Review order</div>
-          <SimBadge />
         </div>
         <div className="divide-y divide-border rounded-lg border border-border bg-surface-2 text-sm">
           {[
@@ -124,7 +136,8 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
             [margin ? "Notional exposure" : "Order value", fmtMoney(notional, ccy)],
             ["Est. fees", fmtMoney(fee, ccy)],
             margin ? ["Initial margin", fmtMoney(reqMargin, "USD")] : null,
-            ["Est. slippage", type === "market" ? "≈ 0.02%" : "None (limit)"],
+            ["Execution", type === "market" ? "Best available live price" : "When the market reaches your price"],
+            useTopUp && type === "market" && side === "buy" && notional + fee > (bal[ccy] ?? 0) ? ["Funded from", "NGN balance at live rate"] : null,
             !margin ? [side === "buy" ? "Total cost" : "Net proceeds", <b>{fmtMoney(total, ccy)}</b>] : null,
           ]
             .filter(Boolean)
@@ -141,13 +154,13 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
             {margin
               ? "Leveraged products can result in losses exceeding your initial margin. Positions may be closed out if margin falls below maintenance requirements."
               : "The value of investments can fall as well as rise. "}
-            {" "}This is a demo environment: execution is simulated and no real order is routed to a venue.
+            {" "}Market orders fill at the live price when you confirm, which may differ slightly from the estimate.
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="secondary" onClick={() => setPreview(false)}>Back</Button>
-          <Button variant={side === "buy" ? "success" : "destructive"} onClick={submit}>
-            <Check /> Confirm {side}
+          <Button variant={side === "buy" ? "success" : "destructive"} onClick={() => void submit()} disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" /> : <Check />} Confirm {side}
           </Button>
         </div>
       </div>
@@ -189,6 +202,12 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
           {margin ? `${fmtMoney(available, "USD")} margin` : side === "buy" ? fmtMoney(available, ccy) : `${fmtQty(available)} ${inst.symbol}`}
         </span>
       </div>
+      {canTopUp && (
+        <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>Include naira balance (≈ {fmtMoney(ngnAsQuote, ccy)})</span>
+          <input type="checkbox" checked={fundFromNgn} onChange={() => setFundFromNgn((v) => !v)} className="accent-[hsl(var(--primary))]" />
+        </label>
+      )}
       {margin && position !== 0 && (
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>Open position</span>
@@ -256,10 +275,8 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
           <Button className="w-full" disabled>
             <Lock /> {blocked}
           </Button>
-          {user && (
-            <Link to={user.kycStatus !== "verified" ? "/app/settings" : "/app/security"} className="block text-center text-xs text-primary hover:underline">
-              {user.kycStatus !== "verified" ? "Complete verification →" : "Take the appropriateness assessment →"}
-            </Link>
+          {user && !isLiveTradable(inst) && (
+            <Link to="/app/trade?symbol=BTC-USD" className="block text-center text-xs text-primary hover:underline">Trade crypto or gold now →</Link>
           )}
         </div>
       ) : (
@@ -268,7 +285,7 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
         </Button>
       )}
       <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
-        <Info className="mt-0.5 h-3 w-3 shrink-0" /> Simulated execution against demo prices. No real orders, funds or custody.
+        <Info className="mt-0.5 h-3 w-3 shrink-0" /> {isLiveTradable(inst) ? "Executes at live exchange prices. Limit and stop orders fill automatically when the price is reached." : "Prices shown for this market are indicative. Live trading opens soon."}
       </p>
     </div>
   );

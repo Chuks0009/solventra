@@ -1,12 +1,14 @@
 import { create } from "zustand";
-import { INSTRUMENTS, INSTRUMENT_MAP } from "@/data/instruments";
+import { INSTRUMENTS, INSTRUMENT_MAP, FX_TO_USD } from "@/data/instruments";
 import { hashString, mulberry32 } from "@/lib/sim";
 import { startCryptoFeed, isLiveSymbol, type FeedStatus, type LiveTick } from "@/lib/liveFeed";
 
 /**
  * Market-data store.
  *  • Crypto: live prices from Gate.io (see src/lib/liveFeed.ts).
- *  • Everything else: simulated until a stock/FX provider is connected.
+ *  • Gold (XAU): live from PAX Gold (PAXG), the same source the server prices gold trades with.
+ *  • Fiat FX reference rates: refreshed from open.er-api.com every 10 minutes.
+ *  • Everything else: indicative (simulated) prices until a stock/FX provider is connected.
  * An instrument stops being simulated as soon as its first live tick arrives,
  * so if the feed is unreachable the app keeps working on simulated prices.
  */
@@ -50,7 +52,23 @@ function initialQuotes(): Record<string, Quote> {
   return out;
 }
 
-const CRYPTO_SYMBOLS = INSTRUMENTS.filter((i) => i.assetClass === "crypto" && isLiveSymbol(i.symbol)).map((i) => i.symbol);
+const CRYPTO_SYMBOLS = [...INSTRUMENTS.filter((i) => i.assetClass === "crypto" && isLiveSymbol(i.symbol)).map((i) => i.symbol), "PAXG"];
+/** Live feed symbols that price an instrument other than SYMBOL-USD */
+const ALIAS: Record<string, string> = { PAXG: "XAU.CMD" };
+
+let fxTimer: ReturnType<typeof setInterval> | null = null;
+async function refreshFx() {
+  try {
+    const res = await fetch("https://open.er-api.com/v6/latest/USD");
+    const body = (await res.json()) as { result: string; rates: Record<string, number> };
+    if (body.result !== "success") return;
+    for (const c of Object.keys(FX_TO_USD)) if (body.rates[c] > 0) FX_TO_USD[c] = 1 / body.rates[c];
+    const ngn = useMarket.getState().quotes["USDNGN.FX"];
+    if (ngn && body.rates.NGN) useMarket.setState((s) => ({ quotes: { ...s.quotes, "USDNGN.FX": { ...ngn, price: body.rates.NGN, ts: Date.now() } }, live: { ...s.live, "USDNGN.FX": true } }));
+  } catch {
+    /* keep previous rates */
+  }
+}
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let stopFeed: (() => void) | null = null;
@@ -89,7 +107,7 @@ export const useMarket = create<MarketState>((set, get) => ({
     const live = { ...get().live };
     const now = Date.now();
     for (const t of ticks) {
-      const id = `${t.symbol}-USD`;
+      const id = ALIAS[t.symbol] ?? `${t.symbol}-USD`;
       const prev = quotes[id];
       if (!prev) continue;
       live[id] = true;
@@ -109,6 +127,8 @@ export const useMarket = create<MarketState>((set, get) => ({
     if (timer) return;
     timer = setInterval(() => get().tick(), 1600);
     stopFeed = startCryptoFeed(CRYPTO_SYMBOLS, (t) => get().applyLive(t), (feedStatus) => set({ feedStatus }));
+    void refreshFx();
+    fxTimer = setInterval(refreshFx, 600_000);
     set({ running: true });
   },
 }));
@@ -130,6 +150,8 @@ export const assetPriceUSD = (asset: string): number => {
 export function stopMarket() {
   if (timer) clearInterval(timer);
   timer = null;
+  if (fxTimer) clearInterval(fxTimer);
+  fxTimer = null;
   stopFeed?.();
   stopFeed = null;
 }

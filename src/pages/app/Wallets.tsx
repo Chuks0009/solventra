@@ -75,7 +75,7 @@ export default function Wallets() {
           return (
             <TiltCard key={c.id} className="rounded-xl" intensity={6}>
               <button
-                onClick={() => (c.id === "self" ? setConnect(true) : c.id === "earn" ? nav("/app/earn") : c.id === "funding" ? nav("/app/reports") : c.id === "custody" ? toast(locked ? "Institutional custody is available to institutional and corporate clients." : "Custody dashboard (demo)") : undefined)}
+                onClick={() => (c.id === "self" ? setConnect(true) : c.id === "earn" ? nav("/app/invest") : c.id === "funding" ? nav("/app/reports") : c.id === "custody" ? toast(locked ? "Institutional custody is available to institutional and corporate clients." : "Custody dashboard is coming soon.") : undefined)}
                 className={cn("panel h-full w-full p-4 text-left transition-colors hover:border-primary/30", c.id === "trading" && "border-primary/40 bg-primary/[0.04]")}
               >
                 <div className="flex items-center justify-between">
@@ -140,7 +140,7 @@ export default function Wallets() {
             ))}
           </div>
           <div className="rounded-lg border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
-            NEXORA will never ask for your seed phrase or private keys. Anyone requesting them is attempting fraud.
+            Solventra will never ask for your seed phrase or private keys. Anyone requesting them is attempting fraud.
           </div>
         </DialogContent>
       </Dialog>
@@ -152,7 +152,7 @@ function SecurityNote() {
   return (
     <div className="mt-4 grid gap-3 md:grid-cols-3">
       {[
-        ["Never share your seed phrase", "NEXORA staff and systems will never ask for private keys or recovery phrases."],
+        ["Never share your seed phrase", "Solventra staff and systems will never ask for private keys or recovery phrases."],
         ["Withdrawal allowlisting", "New addresses are subject to a 24-hour security hold. Manage them in the Security centre."],
         ["Verify the network", "Tokens with the same symbol on different chains are different assets. Always confirm the network."],
       ].map(([t, b]) => (
@@ -172,6 +172,7 @@ export function WalletDetail() {
   const txs = useAccount((s) => s.transactions);
   const orders = useAccount((s) => s.orders);
   const allowlist = useAccount((s) => s.allowlist);
+  const nav = useNavigate();
   const q = useMarket((s) => s.quotes[`${asset}-USD`]);
   const openFunding = useUI((s) => s.openFunding);
   const openTicket = useUI((s) => s.openTicket);
@@ -211,18 +212,11 @@ export function WalletDetail() {
         </div>
         <div className="panel p-5">
           <h3 className="flex items-center gap-2 font-medium"><Network className="h-4 w-4 text-muted-foreground" /> Networks</h3>
-          <div className="mt-3 space-y-2">
-            {inst.networks?.map((n) => {
-              const addr = "0x" + (hashString(asset + n).toString(16) + hashString(n + asset).toString(16)).padEnd(40, "a").slice(0, 40);
-              return (
-                <div key={n} className="rounded-lg bg-surface-2 p-3 text-[12.5px]">
-                  <div className="flex items-center justify-between"><span className="font-medium">{n}</span><SimBadge label="Demo address" /></div>
-                  <div className="mt-1.5 flex items-center gap-2"><span className="num truncate text-muted-foreground">{addr}</span>
-                    <button onClick={() => { navigator.clipboard?.writeText(addr); toast("Copied"); }} className="text-muted-foreground hover:text-foreground"><Copy className="h-3.5 w-3.5" /></button></div>
-                </div>
-              );
-            })}
+          <div className="mt-3 rounded-lg border border-warning/25 bg-warning-soft p-3 text-[12.5px] text-warning">
+            On-chain deposits and withdrawals are coming soon. Do not send {asset} to Solventra from an outside wallet yet.
           </div>
+          <p className="mt-3 text-[12.5px] text-muted-foreground">Buy and sell {asset} with your naira or dollar balance at live prices. Supported networks once on-chain transfers launch: {inst.networks?.filter((n) => !n.includes("soon")).join(", ")}.</p>
+          <Button className="mt-3 w-full" variant="secondary" onClick={() => nav(`/app/trade?symbol=${inst.id}`)}>Trade {asset}</Button>
         </div>
       </div>
       <div className="panel mt-4 overflow-hidden">

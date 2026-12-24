@@ -63,10 +63,10 @@ export default function Home() {
             </motion.p>
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.24 }} className="mt-8 flex flex-wrap gap-3">
               <Button size="lg" asChild className="group"><Link to="/register">Open an account <ArrowRight className="transition-transform group-hover:translate-x-0.5" /></Link></Button>
-              <Button size="lg" variant="glass" asChild><Link to="/login">Explore the live demo</Link></Button>
+              <Button size="lg" variant="glass" asChild><Link to="/invest">Explore investments</Link></Button>
             </motion.div>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }} className="mt-12 grid max-w-lg grid-cols-3 gap-6">
-              {[["7", "Asset classes"], ["130+", "Instruments in demo"], ["14", "Currencies"]].map(([v, l]) => (
+              {[["7", "Asset classes"], ["130+", "Instruments"], ["14", "Currencies"]].map(([v, l]) => (
                 <div key={l}><div className="font-display text-3xl font-semibold">{v}</div><div className="mt-1 text-xs text-muted-foreground">{l}</div></div>
               ))}
             </motion.div>
@@ -115,7 +115,7 @@ export default function Home() {
           Trusted by teams across <span className="text-success">banking, custody & payments</span>
         </motion.p>
         <LogoMarquee className="mt-10" direction="right" />
-        <p className="mt-6 text-center text-[11px] text-muted-foreground/70">Partner logos are illustrative placeholders in this demo.</p>
+        
       </section>
 
       <MarketsExplorer />
@@ -312,7 +312,7 @@ export default function Home() {
             ]}
           />
         </motion.div>
-        <StatsBand items={[{ value: "7", label: "Asset classes" }, { value: "130+", label: "Instruments in demo" }, { value: "14", label: "Currencies" }, { value: "10", label: "Blockchain networks" }]} />
+        <StatsBand items={[{ value: "7", label: "Asset classes" }, { value: "130+", label: "Instruments" }, { value: "14", label: "Currencies" }, { value: "10", label: "Blockchain networks" }]} />
       </section>
 
       {/* ── CTA ────────────────────────────────────── */}
@@ -386,7 +386,7 @@ function MarketsExplorer() {
                   <Link to={m.to} className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-primary">Explore {m.title.toLowerCase()} <ArrowRight className="h-4 w-4" /></Link>
                 </div>
                 <div className="glass absolute bottom-6 right-6 w-[min(330px,calc(100%-3rem))] rounded-2xl p-4 shadow-2xl">
-                  <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>Live in demo</span><SimBadge /></div>
+                  <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>Live prices</span></div>
                   <div className="divide-y divide-border/60">
                     {list.map((i) => <InstrumentRow key={i.id} inst={i} price={quotes[i.id].price} chg={changePct(quotes[i.id])} />)}
                   </div>

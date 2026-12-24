@@ -10,14 +10,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAccount } from "@/store/account";
 import { fmtDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { openLiveChat, liveChatAvailable } from "@/components/support/SmartsuppChat";
+import { SUPPORT_EMAIL } from "@/config";
 
 const FAQ = [
-  ["Is this platform live?", "No. This is a Phase 1 demo environment. Prices, executions, balances and products are simulated and clearly labelled. No real money moves."],
-  ["How are my assets protected?", "In production, securities are held with regulated brokerage custodians and digital assets with qualified custody providers using secure signing infrastructure. Protections differ by product and jurisdiction."],
-  ["Why can’t I trade futures or options?", "Leveraged and complex products require a passed appropriateness assessment or eligible investor classification. See Security → Trading permissions."],
-  ["How long do withdrawals take?", "Most withdrawals process automatically. Withdrawals of $10,000 or more require approval from two independent operations officers."],
-  ["Which networks can I deposit on?", "Each asset lists its supported networks. Only deposit on a listed network — assets sent on the wrong network may be lost."],
-  ["Will NEXORA ever ask for my seed phrase?", "Never. No legitimate NEXORA employee or system will ask for your private keys, seed phrase or full password."],
+  ["How do I fund my account?", "Tap Deposit and pay with card, bank transfer or USSD through Paystack. Your balance updates as soon as the payment is confirmed, usually within seconds."],
+  ["How long do withdrawals take?", "Withdrawals are reviewed by our operations team and paid to your bank account, usually within one business day. You need a verified identity to withdraw."],
+  ["How do I buy crypto or gold with naira?", "Deposit naira, then buy. The order ticket can use your naira balance automatically, converting it to dollars at the live rate with a 0.3% spread. You can also convert manually under Deposit → Convert."],
+  ["Can I withdraw from a fixed-term investment early?", "It depends on the product. Treasury bills and fixed deposits return your principal without interest if redeemed early. Locked products such as bonds and real estate notes can only be redeemed at maturity."],
+  ["Why can’t I trade stocks, forex or futures?", "Those markets open once our brokerage partner is connected. Crypto and gold trade at live prices today."],
+  ["Will Solventra ever ask for my seed phrase?", "Never. No legitimate Solventra employee or system will ask for your private keys, seed phrase or full password."],
 ];
 
 export default function Support() {
@@ -35,8 +37,8 @@ export default function Support() {
       <PageHeader title="Support" crumbs={[{ label: "Support" }]} description="Help centre, support tickets, complaints and security incident reporting." />
       <div className="grid gap-4 md:grid-cols-4">
         {[
-          { i: MessageSquare, t: "Live chat", d: "Avg. reply < 2 min", a: () => toast("Live chat connects to the support platform in production") },
-          { i: Mail, t: "Email support", d: "support@nexora.example", a: () => toast("Email support (demo)") },
+          { i: MessageSquare, t: "Live chat", d: liveChatAvailable() ? "Chat with our team now" : "Open a ticket below", a: () => { if (!openLiveChat()) toast("Live chat is not available right now. Open a ticket below and we will reply there."); } },
+          { i: Mail, t: "Email support", d: SUPPORT_EMAIL, a: () => window.open(`mailto:${SUPPORT_EMAIL}`) },
           { i: ShieldAlert, t: "Report security incident", d: "24/7 priority line", a: () => setForm({ subject: "Security incident", category: "Security", body: "" }) },
           { i: LifeBuoy, t: "File a complaint", d: "Formal complaints procedure", a: () => setForm({ subject: "Complaint", category: "Complaint", body: "" }) },
         ].map((c) => (
@@ -81,7 +83,7 @@ export default function Support() {
                   <div key={i} className={cn("max-w-[85%] rounded-xl px-3 py-2 text-[13px]", m.from === "client" ? "ml-auto bg-primary text-white" : "bg-surface-2")}>{m.body}</div>
                 ))}
               </div>
-              <form onSubmit={(e) => { e.preventDefault(); if (!reply.trim()) return; replyTicket(t.id, reply); setReply(""); }} className="mt-3 flex gap-2">
+              <form onSubmit={async (e) => { e.preventDefault(); if (!reply.trim()) return; const r = await replyTicket(t.id, reply.trim()); r.ok ? setReply("") : toast.error(r.error); }} className="mt-3 flex gap-2">
                 <Input value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Reply…" />
                 <Button size="icon" className="h-10 w-10" type="submit"><Send /></Button>
               </form>
@@ -95,7 +97,7 @@ export default function Support() {
               </Select>
               <Input placeholder="Subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} />
               <Textarea placeholder="Describe the issue. Include transaction IDs where relevant. Never share passwords or seed phrases." rows={6} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
-              <Button className="w-full" disabled={!form.subject.trim() || form.body.trim().length < 10} onClick={() => { addTicket(form.subject, form.category, form.body); setForm({ subject: "", category: "General", body: "" }); toast.success("Ticket created"); }}>Submit ticket</Button>
+              <Button className="w-full" disabled={!form.subject.trim() || form.body.trim().length < 10} onClick={async () => { const r = await addTicket(form.subject.trim(), form.category, form.body.trim()); if (!r.ok) return toast.error(r.error); setForm({ subject: "", category: "General", body: "" }); toast.success("Ticket created", { description: "Our team will reply here, and you will get a notification." }); }}>Submit ticket</Button>
             </div>
           )}
         </div>

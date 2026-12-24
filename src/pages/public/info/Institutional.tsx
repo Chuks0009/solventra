@@ -40,8 +40,8 @@ function ApprovalChain() {
 const CODE = {
   REST: [
     ["c", "# Place a limit order"],
-    ["k", "curl"], ["t", " -X POST https://api.nexora.example/v1/orders \\"],
-    ["t", '  -H "Authorization: Bearer $NEXORA_API_KEY" \\'],
+    ["k", "curl"], ["t", " -X POST https://api.solventra.example/v1/orders \\"],
+    ["t", '  -H "Authorization: Bearer $SOLVENTRA_API_KEY" \\'],
     ["t", "  -d '{"],
     ["s", '    "instrument": "BTC-USD",'],
     ["s", '    "side": "buy", "type": "limit",'],
@@ -51,7 +51,7 @@ const CODE = {
   ],
   WebSocket: [
     ["c", "// Stream fills and balances"],
-    ["k", "const"], ["t", " ws = new WebSocket(\"wss://stream.nexora.example\");"],
+    ["k", "const"], ["t", " ws = new WebSocket(\"wss://stream.solventra.example\");"],
     ["t", "ws.send(JSON.stringify({"],
     ["s", '  op: "subscribe",'],
     ["s", '  channels: ["orders", "fills", "balances"],'],

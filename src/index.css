@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* NEXORA design tokens — dark is the default theme, light is opt-in. */
+/* Solventra design tokens — dark is the default theme, light is opt-in. */
 @layer base {
   :root,
   .dark {

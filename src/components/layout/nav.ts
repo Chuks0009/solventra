@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard, LineChart, ArrowLeftRight, Briefcase, PieChart, Wallet, Landmark, Sprout, Newspaper,
+  LayoutDashboard, LineChart, ArrowLeftRight, Briefcase, PieChart, Wallet, Landmark, Newspaper,
   FileText, ShieldCheck, Bell, LifeBuoy, Settings, Shield, type LucideIcon,
 } from "lucide-react";
 
@@ -45,7 +45,6 @@ export const NAV: NavItem[] = [
   { label: "Portfolio", to: "/app/portfolio", icon: PieChart },
   { label: "Wallets", to: "/app/wallets", icon: Wallet },
   { label: "Accounts", to: "/app/accounts", icon: Landmark },
-  { label: "Earn", to: "/app/earn", icon: Sprout },
   { label: "Research", to: "/app/research", icon: Newspaper },
   { label: "Reports", to: "/app/reports", icon: FileText },
   { label: "Notifications", to: "/app/notifications", icon: Bell, badge: "notifications" },

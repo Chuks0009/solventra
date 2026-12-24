@@ -22,6 +22,7 @@ export default function Reports() {
   const txs = useAccount((s) => s.transactions);
   const orders = useAccount((s) => s.orders);
   const ledger = useAccount((s) => s.ledger);
+  const ledgerRecent = useAccount((s) => s.ledgerRecent);
   const user = useAccount((s) => s.user)!;
   const [tab, setTab] = useState<"tx" | "orders" | "ledger" | "statements">("tx");
   const [type, setType] = useState("all");
@@ -46,7 +47,7 @@ export default function Reports() {
 
   return (
     <div>
-      <PageHeader title="Reports" crumbs={[{ label: "Reports" }]} description="Transactions, orders, ledger entries, statements and tax documents." actions={<SimBadge />} />
+      <PageHeader title="Reports" crumbs={[{ label: "Reports" }]} description="Transactions, orders, ledger entries, statements and tax documents." />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Segmented value={tab} onChange={setTab} options={[{ value: "tx", label: "Transactions" }, { value: "orders", label: "Orders" }, { value: "ledger", label: "Ledger" }, { value: "statements", label: "Statements & tax" }]} />
@@ -64,8 +65,8 @@ export default function Reports() {
             </Select>
             <div className="relative"><Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search ID, asset…" className="h-9 w-52 bg-surface pl-8" /></div>
             <Button size="sm" variant="secondary" className="h-9" onClick={() => tab === "tx"
-              ? downloadCsv("nexora-transactions.csv", [["ID", "Timestamp", "Type", "Amount", "Currency", "Source", "Destination", "Fee", "Status", "Provider ref"], ...txList.map((t) => [t.id, new Date(t.ts).toISOString(), t.type, t.amount, t.currency, t.source, t.destination, t.fee, t.status, t.providerRef])])
-              : downloadCsv("nexora-orders.csv", [["ID", "Created", "Instrument", "Side", "Type", "Qty", "Fill price", "Fee", "Status"], ...orderList.map((o) => [o.id, new Date(o.createdAt).toISOString(), INSTRUMENT_MAP[o.instrumentId]?.symbol, o.side, o.type, o.qty, o.avgFillPrice, o.fee, o.status])])}>
+              ? downloadCsv("solventra-transactions.csv", [["ID", "Timestamp", "Type", "Amount", "Currency", "Source", "Destination", "Fee", "Status", "Provider ref"], ...txList.map((t) => [t.id, new Date(t.ts).toISOString(), t.type, t.amount, t.currency, t.source, t.destination, t.fee, t.status, t.providerRef])])
+              : downloadCsv("solventra-orders.csv", [["ID", "Created", "Instrument", "Side", "Type", "Qty", "Fill price", "Fee", "Status"], ...orderList.map((o) => [o.id, new Date(o.createdAt).toISOString(), INSTRUMENT_MAP[o.instrumentId]?.symbol, o.side, o.type, o.qty, o.avgFillPrice, o.fee, o.status])])}>
               <Download /> CSV
             </Button>
           </div>
@@ -127,14 +128,14 @@ export default function Reports() {
             <Scale className="h-5 w-5" />
             <div>
               <div className="font-medium">{balanceCheck.balanced ? "Ledger balanced" : "Ledger imbalance detected"}</div>
-              <div className="text-xs opacity-80">{balanceCheck.entries} entries across {balanceCheck.txs} transactions. Every posting set nets to zero per asset (double-entry). Balances are derived, never edited.</div>
+              <div className="text-xs opacity-80">Every posting set nets to zero per asset (double-entry). Balances are derived from postings, never edited. Showing your latest {Math.min(ledgerRecent.length, 120)} postings.</div>
             </div>
           </div>
           <div className="panel overflow-x-auto">
             <table className="w-full min-w-[820px] text-[12.5px]">
               <thead><tr className="text-left text-[12px] text-muted-foreground"><th className="px-4 py-2.5 font-normal">Timestamp</th><th className="font-normal">Tx ID</th><th className="font-normal">Account</th><th className="font-normal">Asset</th><th className="text-right font-normal">Debit</th><th className="text-right font-normal">Credit</th><th className="px-4 font-normal">Memo</th></tr></thead>
               <tbody>
-                {[...ledger].reverse().slice(0, 120).map((e) => (
+                {[...ledgerRecent].reverse().slice(0, 120).map((e) => (
                   <tr key={e.id} className="border-t border-border/60">
                     <td className="num px-4 py-2 text-muted-foreground">{fmtDateTime(e.ts)}</td>
                     <td className="num text-[11px] text-muted-foreground">{e.txId}</td>
@@ -163,7 +164,7 @@ export default function Reports() {
                   <Button size="sm" variant="ghost" className="ml-auto h-7" onClick={() => {
                     const from = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
                     const to = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
-                    downloadCsv(`nexora-statement-${d.getFullYear()}-${d.getMonth() + 1}.csv`, [["NEXORA demo statement", user.name, user.email], [], ["ID", "Timestamp", "Type", "Amount", "Currency", "Status"], ...txs.filter((t) => t.ts >= from && t.ts < to).map((t) => [t.id, new Date(t.ts).toISOString(), t.type, t.amount, t.currency, t.status])]);
+                    downloadCsv(`solventra-statement-${d.getFullYear()}-${d.getMonth() + 1}.csv`, [["Solventra account statement", user.name, user.email], [], ["ID", "Timestamp", "Type", "Amount", "Currency", "Status"], ...txs.filter((t) => t.ts >= from && t.ts < to).map((t) => [t.id, new Date(t.ts).toISOString(), t.type, t.amount, t.currency, t.status])]);
                   }}><Download /> CSV</Button>
                 </div>
               ))}

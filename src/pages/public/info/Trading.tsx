@@ -296,7 +296,7 @@ export default function Trading() {
         <div className="mt-16"><EligibilityGates /></div>
       </section>
 
-      <CtaBand title="Put the terminal to work." body="Explore every market and order type in the demo — no real funds required." secondary={{ to: "/login", label: "Explore the demo" }} />
+      <CtaBand title="Put the terminal to work." body="Live crypto and gold prices, with every fee shown before you confirm." secondary={{ to: "/login", label: "Sign in" }} />
     </>
   );
 }

@@ -178,11 +178,11 @@ export default function Securities() {
 
       {/* Custody chain */}
       <section className="container pb-24">
-        <SectionHead eyebrow={<>Regulated <span className="text-primary">custody</span></>} title="Where your shares actually live." body="Securities are designed to be held with regulated brokerage and custody partners, in client-segregated accounts, never on NEXORA's balance sheet." />
+        <SectionHead eyebrow={<>Regulated <span className="text-primary">custody</span></>} title="Where your shares actually live." body="Securities are designed to be held with regulated brokerage and custody partners, in client-segregated accounts, never on Solventra's balance sheet." />
         <div className="mx-auto mt-16 flex max-w-5xl flex-col items-center gap-4 md:flex-row md:justify-between">
           {[
             { icon: User, t: "You", s: "Beneficial owner" },
-            { icon: Building2, t: "NEXORA", s: "Introducing platform" },
+            { icon: Building2, t: "Solventra", s: "Introducing platform" },
             { icon: Landmark, t: "Broker partner", s: "Licensed executing broker" },
             { icon: Vault, t: "Custodian / CSD", s: "Segregated client account" },
           ].map((n, i, arr) => (

@@ -2,7 +2,7 @@
  * Provider abstraction layer (Phase 2 contract).
  *
  * Every external capability is accessed through one of these interfaces so
- * NEXORA is never locked to a single vendor. Phase 1 uses the simulated
+ * Solventra is never locked to a single vendor. Phase 1 uses the simulated
  * implementations in src/store/market.ts and src/store/account.ts.
  *
  * IMPORTANT: real implementations must run server-side (e.g. Supabase edge

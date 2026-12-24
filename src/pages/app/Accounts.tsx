@@ -71,7 +71,7 @@ export default function Accounts() {
                         <div className="text-[11px] text-white/60">{meta.name}</div>
                       </div>
                     </div>
-                    <span className="font-display text-xs tracking-[0.2em] text-white/70">NEXORA</span>
+                    <span className="font-display text-xs tracking-[0.2em] text-white/70">Solventra</span>
                   </div>
                   <div className="mt-auto">
                     <div className="text-[11px] text-white/60">Balance</div>

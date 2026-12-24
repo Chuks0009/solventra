@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowUpRight, Check, ChevronDown, Minus, Plus, Star, ArrowDown, ArrowLeftRight, Download, Upload } from "lucide-react";
 import { motion } from "framer-motion";
-import { PageHeader, Segmented, AssetIcon, ChangePill, ChangeText, DimDigits, Sparkline, TiltCard, SimBadge, FlashPrice } from "@/components/common";
+import { PageHeader, Segmented, AssetIcon, ChangePill, ChangeText, DimDigits, Sparkline, TiltCard, FlashPrice } from "@/components/common";
 import { AreaChartPro } from "@/components/charts/AreaChartPro";
 import { Donut } from "@/components/charts/Donut";
 import { Orb3D } from "@/components/three/Scene3D";
@@ -44,10 +44,25 @@ export default function Overview() {
   const [selected, setSelected] = useState<string[]>(() => p.holdings.filter((h) => h.inst.assetClass === "crypto").slice(0, 3).map((h) => h.inst.id));
 
   const r = RANGES[range];
-  // Portfolio history (simulated) — snapped to the live total so the last point always matches
-  const baseSeries = useMemo(() => generateSeries("portfolio-" + range, 1, range === "24h" ? 0.0035 : range === "7d" ? 0.006 : 0.012, r.points, r.step, Date.now(), 0.0016), [range]);
-  const series = useMemo(() => baseSeries.map((d) => ({ t: d.t, v: d.v * p.totalUSD })), [baseSeries, p.totalUSD]);
-  const periodChange = series.length ? series[series.length - 1].v / series[0].v - 1 : 0;
+  // Real history: cumulative net deposits (deposits − paid withdrawals) over time; the last point is today's value.
+  const flows = useMemo(
+    () => transactions
+      .filter((x) => x.status === "completed" && (x.type === "deposit" || x.type === "withdrawal"))
+      .map((x) => ({ ts: x.ts, usd: (x.type === "deposit" ? 1 : -1) * x.amount * (FX_TO_USD[x.currency] ?? 0) }))
+      .sort((a, b) => a.ts - b.ts),
+    [transactions],
+  );
+  const netDeposits = flows.reduce((a, x) => a + x.usd, 0);
+  const series = useMemo(() => {
+    const now = Date.now();
+    const pts = Array.from({ length: r.points }, (_, i) => {
+      const ts = now - (r.points - 1 - i) * r.step;
+      return { t: ts, v: flows.filter((x) => x.ts <= ts).reduce((a, x) => a + x.usd, 0) };
+    });
+    if (pts.length) pts[pts.length - 1].v = p.totalUSD;
+    return pts;
+  }, [flows, r.points, r.step, p.totalUSD]);
+  const periodChange = netDeposits > 0 ? p.totalUSD / netDeposits - 1 : 0;
 
   const fInst = INSTRUMENT_MAP[featured];
   const fq = quotes[featured];
@@ -97,11 +112,11 @@ export default function Overview() {
           <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
           <div className="grid gap-2 p-5 md:grid-cols-[230px_1fr] md:p-6">
             <div className="flex flex-col">
-              <div className="flex items-center gap-2 text-[13px] text-muted-foreground">Total Portfolio <SimBadge /></div>
+              <div className="flex items-center gap-2 text-[13px] text-muted-foreground">Total Portfolio</div>
               <div className="num mt-5 text-[34px] font-semibold leading-none tracking-tight md:text-[38px]">{fmtMoney(p.totalUSD, "USD")}</div>
               <div className="mt-3 flex items-center gap-2 text-[13px]">
                 <ChangeText value={periodChange} />
-                <span className="text-muted-foreground">{r.label}</span>
+                <span className="text-muted-foreground">vs. net deposits</span>
               </div>
               <div className="mt-auto hidden grid-cols-2 gap-3 pt-8 md:grid">
                 <MiniStat label="Invested" value={fmtMoney(p.holdingsUSD, "USD", { compact: true })} />

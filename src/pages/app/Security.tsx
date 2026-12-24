@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { ShieldCheck, Smartphone, KeyRound, Fingerprint, Monitor, Trash2, Plus, CheckCircle2, XCircle, Lock, ListChecks } from "lucide-react";
+import { ShieldCheck, Smartphone, KeyRound, LogOut, Trash2, Plus, CheckCircle2, XCircle, Lock, ListChecks, LifeBuoy, Loader2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import { authErrorMessage } from "@/lib/backend";
 import { toast } from "sonner";
 import { PageHeader, StatusBadge } from "@/components/common";
 import { Button } from "@/components/ui/button";
@@ -21,10 +24,9 @@ const QUIZ = [
 
 export default function Security() {
   const user = useAccount((s) => s.user)!;
-  const sessions = useAccount((s) => s.sessions);
+  const session = useAccount((s) => s.session);
   const allowlist = useAccount((s) => s.allowlist);
   const audit = useAccount((s) => s.audit);
-  const updateUser = useAccount((s) => s.updateUser);
   const revokeSession = useAccount((s) => s.revokeSession);
   const addAllowlist = useAccount((s) => s.addAllowlist);
   const removeAllowlist = useAccount((s) => s.removeAllowlist);
@@ -33,17 +35,33 @@ export default function Security() {
   const [quiz, setQuiz] = useState(false);
   const [answers, setAnswers] = useState<number[]>([]);
   const [addOpen, setAddOpen] = useState(false);
-  const [passkey, setPasskey] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
+  const [pw, setPw] = useState({ a: "", b: "" });
+  const [pwBusy, setPwBusy] = useState(false);
+  const google = session?.user.app_metadata?.provider === "google";
+  const emailConfirmed = !!session?.user.email_confirmed_at;
   const [wl, setWl] = useState({ label: "", asset: "BTC", network: "Bitcoin", address: "" });
 
-  const score = [
-    user.mfaEnabled,
-    passkey,
-    user.kycStatus === "verified",
-    allowlist.length > 0,
-    sessions.length <= 2,
-  ].filter(Boolean).length;
-  const logins = audit.filter((a) => a.action.startsWith("auth.")).slice(0, 8);
+  const checks: [string, boolean][] = [
+    ["Email address confirmed", emailConfirmed],
+    ["Identity verified", user.kycStatus === "verified"],
+    ["Account in good standing", user.status === "active"],
+  ];
+  const score = checks.filter(([, ok]) => ok).length;
+  const activity = audit.slice(0, 10);
+  const strength = [/.{10,}/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((r) => r.test(pw.a)).length;
+  const changePassword = async () => {
+    if (strength < 3) return toast.error("Use 10+ characters with upper case, a number and a symbol");
+    if (pw.a !== pw.b) return toast.error("Passwords don't match");
+    setPwBusy(true);
+    const { error } = await supabase.auth.updateUser({ password: pw.a });
+    setPwBusy(false);
+    if (error) return toast.error(authErrorMessage(error.message));
+    log("security.password", "Password changed");
+    toast.success("Password updated");
+    setPwOpen(false);
+    setPw({ a: "", b: "" });
+  };
 
   const submitQuiz = () => {
     const correct = QUIZ.filter((x, i) => answers[i] === x.correct).length;
@@ -51,7 +69,7 @@ export default function Security() {
     complete(passed);
     setQuiz(false);
     setAnswers([]);
-    passed ? toast.success("Assessment passed", { description: "Leveraged products, futures and options are now enabled (demo)." }) : toast.error(`${correct}/${QUIZ.length} correct`, { description: "Leveraged products remain restricted. You may retake the assessment." });
+    passed ? toast.success("Assessment passed", { description: "Recorded. Leveraged products will be available once they launch." }) : toast.error(`${correct}/${QUIZ.length} correct`, { description: "Leveraged products remain restricted. You may retake the assessment." });
   };
 
   const crypto = INSTRUMENTS.filter((i) => i.assetClass === "crypto");
@@ -65,33 +83,27 @@ export default function Security() {
         <div className="panel relative overflow-hidden p-6">
           <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-success/15 blur-3xl" />
           <div className="text-sm text-muted-foreground">Security score</div>
-          <div className="mt-3 flex items-end gap-2"><span className="num text-5xl font-semibold">{score}</span><span className="mb-1.5 text-muted-foreground">/ 5</span></div>
-          <div className="mt-4 flex gap-1">{[1, 2, 3, 4, 5].map((n) => <div key={n} className={cn("h-1.5 flex-1 rounded-full", n <= score ? (score >= 4 ? "bg-success" : "bg-warning") : "bg-surface-3")} />)}</div>
+          <div className="mt-3 flex items-end gap-2"><span className="num text-5xl font-semibold">{score}</span><span className="mb-1.5 text-muted-foreground">/ {checks.length}</span></div>
+          <div className="mt-4 flex gap-1">{checks.map((_, n) => <div key={n} className={cn("h-1.5 flex-1 rounded-full", n < score ? (score === checks.length ? "bg-success" : "bg-warning") : "bg-surface-3")} />)}</div>
           <ul className="mt-5 space-y-2 text-[13px]">
-            {[
-              ["Two-factor authentication", user.mfaEnabled],
-              ["Passkey registered", passkey],
-              ["Identity verified", user.kycStatus === "verified"],
-              ["Withdrawal allowlist in use", allowlist.length > 0],
-              ["No stale sessions", sessions.length <= 2],
-            ].map(([l, ok]) => (
+            {checks.map(([l, ok]) => (
               <li key={l as string} className="flex items-center gap-2">{ok ? <CheckCircle2 className="h-4 w-4 text-success" /> : <XCircle className="h-4 w-4 text-muted-foreground" />}{l}</li>
             ))}
           </ul>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
-          <SettingCard icon={Smartphone} title="Authenticator app (TOTP)" body="Require a 6-digit code at sign-in and for withdrawals.">
-            <Switch checked={user.mfaEnabled} onCheckedChange={(v) => { if (!v) return toast.error("Disabling 2FA requires identity re-verification (demo restriction)."); updateUser({ mfaEnabled: v }); }} />
+          <SettingCard icon={KeyRound} title="Password" body={google ? "You sign in with Google. You can also set a password for email sign-in." : "Change the password you use to sign in."}>
+            <Button size="sm" variant="secondary" onClick={() => setPwOpen(true)}>{google ? "Set password" : "Change"}</Button>
           </SettingCard>
-          <SettingCard icon={Fingerprint} title="Passkeys" body="Phishing-resistant sign-in using your device biometrics.">
-            <Button size="sm" variant={passkey ? "secondary" : "default"} onClick={() => { setPasskey(true); log("security.passkey", "Passkey registered (demo)"); toast.success("Passkey registered (demo)"); }}>{passkey ? "Registered" : "Add passkey"}</Button>
+          <SettingCard icon={LogOut} title="Other devices" body="Sign out everywhere except this browser, for example after using a shared computer.">
+            <Button size="sm" variant="secondary" onClick={() => { revokeSession("others"); log("security.signout_others", "Signed out other devices"); toast.success("Other devices signed out"); }}>Sign out others</Button>
           </SettingCard>
-          <SettingCard icon={KeyRound} title="Anti-phishing code" body="A personal code shown in every genuine NEXORA email.">
-            <Button size="sm" variant="secondary" onClick={() => toast.success("Anti-phishing code set (demo)")}>Set code</Button>
+          <SettingCard icon={Smartphone} title="Authenticator app (2FA)" body="Extra sign-in protection with a 6-digit code. Coming soon.">
+            <Button size="sm" variant="secondary" disabled>Soon</Button>
           </SettingCard>
-          <SettingCard icon={Lock} title="Withdrawal lock" body="Freeze all withdrawals instantly if you suspect compromise.">
-            <Button size="sm" variant="destructive" onClick={() => { log("security.freeze", "Withdrawals frozen by client"); toast("Withdrawals frozen for 24h (demo)"); }}>Freeze</Button>
+          <SettingCard icon={Lock} title="Suspect a problem?" body="If you think someone accessed your account, contact us and we will freeze withdrawals immediately.">
+            <Button size="sm" variant="destructive" asChild><Link to="/app/support"><LifeBuoy /> Report</Link></Button>
           </SettingCard>
         </div>
       </div>
@@ -144,27 +156,25 @@ export default function Security() {
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
-        <div className="panel p-5">
-          <h3 className="font-medium">Active sessions & devices</h3>
-          <div className="mt-3 space-y-2">
-            {sessions.map((s) => (
-              <div key={s.id} className="flex items-center gap-3 rounded-lg bg-surface-2 px-3 py-2.5 text-[13px]">
-                <Monitor className="h-4 w-4 text-muted-foreground" />
-                <div className="flex-1"><div className="font-medium">{s.device} {s.current && <span className="ml-1 rounded bg-success-soft px-1.5 py-0.5 text-[10px] text-success">This device</span>}</div><div className="text-[11px] text-muted-foreground">{s.location} · {s.ip} · {timeAgo(s.lastActive)}</div></div>
-                {!s.current && <Button size="sm" variant="ghost" className="h-7 text-danger" onClick={() => { revokeSession(s.id); toast("Session revoked"); }}>Revoke</Button>}
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="panel p-5">
-          <h3 className="font-medium">Login history</h3>
+        <div className="panel p-5 xl:col-span-2">
+          <h3 className="font-medium">Recent account activity</h3>
           <div className="mt-3 divide-y divide-border/60 text-[13px]">
-            {logins.map((l) => (
-              <div key={l.id} className="flex justify-between py-2"><span>{l.detail}</span><span className="num text-xs text-muted-foreground">{fmtDateTime(l.ts)}</span></div>
-            ))}
+            {activity.length ? activity.map((l) => (
+              <div key={l.id} className="flex justify-between gap-4 py-2"><span><span className="text-muted-foreground">{l.action}</span> {l.detail}</span><span className="num shrink-0 text-xs text-muted-foreground">{fmtDateTime(l.ts)}</span></div>
+            )) : <p className="py-4 text-center text-muted-foreground">No activity yet.</p>}
           </div>
         </div>
       </div>
+
+      <Dialog open={pwOpen} onOpenChange={setPwOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>{google ? "Set a password" : "Change password"}</DialogTitle><DialogDescription>Use at least 10 characters with upper case, a number and a symbol.</DialogDescription></DialogHeader>
+          <Input type="password" autoComplete="new-password" placeholder="New password" value={pw.a} onChange={(e) => setPw({ ...pw, a: e.target.value })} />
+          <div className="flex gap-1">{[0, 1, 2, 3].map((n) => <div key={n} className={cn("h-1 flex-1 rounded-full", n < strength ? (strength >= 3 ? "bg-success" : "bg-warning") : "bg-surface-3")} />)}</div>
+          <Input type="password" autoComplete="new-password" placeholder="Confirm new password" value={pw.b} onChange={(e) => setPw({ ...pw, b: e.target.value })} />
+          <Button disabled={pwBusy} onClick={() => void changePassword()}>{pwBusy ? <Loader2 className="animate-spin" /> : null} Save password</Button>
+        </DialogContent>
+      </Dialog>
 
       {/* Appropriateness quiz */}
       <Dialog open={quiz} onOpenChange={setQuiz}>

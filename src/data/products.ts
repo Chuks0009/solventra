@@ -170,7 +170,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: "growth-vc",
-    name: "NEXORA Growth Ventures I",
+    name: "Solventra Growth Ventures I",
     category: "Private markets",
     summary: "Venture capital fund targeting Series A–C fintech and AI companies across emerging markets.",
     yieldLabel: "3.0x target MOIC",

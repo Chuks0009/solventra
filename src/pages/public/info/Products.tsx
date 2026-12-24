@@ -208,7 +208,7 @@ export default function Products() {
         <p className="mt-10 text-center text-[12px] text-muted-foreground">All figures are illustrative. Target returns are not guaranteed. Capital is at risk.</p>
       </section>
 
-      <CtaBand title="Start building wealth beyond the markets." body="Explore every offering, document and risk disclosure in the demo." secondary={{ to: "/login", label: "Explore offerings" }} />
+      <CtaBand title="Start building wealth beyond the markets." body="Explore every offering and its terms before you invest." secondary={{ to: "/login", label: "Explore offerings" }} />
     </>
   );
 }

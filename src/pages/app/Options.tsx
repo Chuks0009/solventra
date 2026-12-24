@@ -126,10 +126,10 @@ export default function Options() {
   );
   const locked = !user.derivativesApproved && user.classification === "retail";
 
-  const submit = () => {
-    const r = placeOptionStrategy(inst.symbol, legs.length === 1 ? `${legs[0].side} ${legs[0].type}` : "Custom strategy", legs);
+  const submit = async () => {
+    const r = await placeOptionStrategy(inst.symbol, legs.length === 1 ? `${legs[0].side} ${legs[0].type}` : "Custom strategy", legs);
     if (r.ok) {
-      toast.success("Options order filled (simulated)", { description: r.id });
+      toast.success("Options order filled", { description: r.id });
       setLegs([]);
     } else toast.error(r.error);
   };
@@ -300,7 +300,7 @@ export default function Options() {
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Short options can carry assignment and margin risk{unboundedDown ? " and unlimited loss" : ""}.
                   </div>
                 )}
-                <Button className="mt-3 w-full" disabled={locked} onClick={submit}>{locked ? <><Lock /> Assessment required</> : "Submit strategy (simulated)"}</Button>
+                <Button className="mt-3 w-full" disabled>Options trading opens soon</Button>
               </div>
             )}
           </div>

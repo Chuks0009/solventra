@@ -1,7 +1,8 @@
-import { Suspense, useEffect, useState } from "react";
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, ChevronDown, LogOut, Menu, Moon, Plus, Search, Sun, User, Shield, FlaskConical } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Menu, Moon, Plus, Search, Sun, User, Shield, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/common";
 import { Button } from "@/components/ui/button";
@@ -151,7 +152,36 @@ export function useMarketEngine() {
   }, [start, match]);
 }
 
+/** Handles the return from Paystack checkout: /app/accounts?reference=NXD... */
+function usePaystackReturn() {
+  const [params, setParams] = useSearchParams();
+  const verifyDeposit = useAccount((s) => s.verifyDeposit);
+  const handled = useRef<string | null>(null);
+  const reference = params.get("reference") ?? params.get("trxref");
+  useEffect(() => {
+    if (!reference || handled.current === reference) return;
+    handled.current = reference;
+    params.delete("reference");
+    params.delete("trxref");
+    setParams(params, { replace: true });
+    const id = toast.loading("Confirming your payment…");
+    void verifyDeposit(reference).then((r) => {
+      if (r.ok) toast.success("Deposit received", { id, description: "Your balance has been updated." });
+      else if (r.status === "ongoing" || r.status === "pending" || r.status === "processing") toast.message("Payment is processing", { id, description: "We will credit your balance as soon as Paystack confirms it." });
+      else toast.error("Payment not completed", { id, description: r.error });
+    });
+  }, [reference, params, setParams, verifyDeposit]);
+}
+
+function FullScreenSpinner() {
+  return <div className="grid min-h-screen place-items-center bg-background"><div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>;
+}
+
 export default function AppLayout() {
+  const ready = useAccount((s) => s.ready);
+  const session = useAccount((s) => s.session);
+  const loadError = useAccount((s) => s.loadError);
+  const refresh = useAccount((s) => s.refresh);
   const user = useAccount((s) => s.user);
   const logout = useAccount((s) => s.logout);
   const settings = useAccount((s) => s.settings);
@@ -167,7 +197,23 @@ export default function AppLayout() {
     window.scrollTo(0, 0);
   }, [loc.pathname]);
 
-  if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+  usePaystackReturn();
+
+  if (!ready) return <FullScreenSpinner />;
+  if (!session) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
+  if (!user)
+    return (
+      <div className="grid min-h-screen place-items-center bg-background px-6 text-center">
+        <div className="max-w-sm">
+          <h1 className="text-lg font-semibold">We couldn’t load your account</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{loadError ?? "Please try again."}</p>
+          <div className="mt-5 flex justify-center gap-2">
+            <Button onClick={() => void refresh()}><RefreshCw /> Try again</Button>
+            <Button variant="secondary" onClick={() => void logout().then(() => nav("/"))}>Sign out</Button>
+          </div>
+        </div>
+      </div>
+    );
 
   return (
     <div className="min-h-screen bg-sidebar">
@@ -189,10 +235,7 @@ export default function AppLayout() {
               <Menu className="h-5 w-5" />
             </Button>
             <div className="lg:hidden"><Logo compact /></div>
-            <div className="hidden items-center gap-2 rounded-full border border-warning/25 bg-warning-soft px-3 py-1 text-[11.5px] text-warning md:flex">
-              <FlaskConical className="h-3.5 w-3.5" />
-              Demo environment · simulated market data &amp; executions
-            </div>
+
             <div className="ml-auto flex items-center gap-1.5">
               <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setSearch(true)} aria-label="Search"><Search className="h-[18px] w-[18px]" /></Button>
               <Button size="sm" onClick={() => openFunding("deposit")} className="hidden sm:inline-flex"><Plus /> Deposit</Button>
@@ -221,17 +264,24 @@ export default function AppLayout() {
                   <DropdownMenuItem onClick={() => nav("/app/security")}><Shield className="mr-2 h-4 w-4" /> Security centre</DropdownMenuItem>
                   {user.role === "admin" && <DropdownMenuItem onClick={() => nav("/admin")}><Shield className="mr-2 h-4 w-4" /> Admin console</DropdownMenuItem>}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => { logout(); nav("/"); }}><LogOut className="mr-2 h-4 w-4" /> Sign out</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void logout().then(() => nav("/"))}><LogOut className="mr-2 h-4 w-4" /> Sign out</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
           </header>
 
-          {user.kycStatus !== "verified" && (
+          {user.status !== "active" && (
+            <div className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-[13px] text-danger md:mx-8">
+              <Shield className="h-4 w-4" />
+              <span>Your account is {user.status}. Trading, investing and withdrawals are paused. Contact support for help.</span>
+              <Button size="sm" variant="secondary" className="ml-auto" onClick={() => nav("/app/support")}>Contact support</Button>
+            </div>
+          )}
+          {user.status === "active" && user.kycStatus !== "verified" && !loc.pathname.startsWith("/app/settings") && (
             <div className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary-soft px-4 py-3 text-[13px] md:mx-8">
               <Shield className="h-4 w-4 text-primary" />
-              <span>{user.kycStatus === "pending" ? "Your identity verification is under review." : "Verify your identity to unlock deposits and trading."}</span>
-              <Button size="sm" className="ml-auto" onClick={() => nav("/app/settings")}>{user.kycStatus === "pending" ? "View status" : "Verify now"}</Button>
+              <span>{user.kycStatus === "pending" ? "Your identity verification is under review." : user.kycStatus === "rejected" ? "We couldn’t verify your identity. Please resubmit your documents." : "Verify your identity to enable withdrawals."}</span>
+              <Button size="sm" className="ml-auto" onClick={() => nav("/app/settings?tab=verification")}>{user.kycStatus === "pending" ? "View status" : "Verify now"}</Button>
             </div>
           )}
           <main className="px-4 pb-16 pt-6 md:px-8">

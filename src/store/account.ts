@@ -1,17 +1,22 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { Session } from "@supabase/supabase-js";
 import { INSTRUMENT_MAP, FX_TO_USD, toUSD, type Instrument } from "@/data/instruments";
 import { getPrice, assetPriceUSD, useMarket } from "@/store/market";
+import { supabase, isBackendConfigured } from "@/integrations/supabase/client";
+import { callFunction, callRpc, type ActionResult } from "@/lib/backend";
 import { uid } from "@/lib/format";
 
-/* ══════════════════════════════════════════════════════════════════
-   NEXORA demo account store.
+export type { ActionResult } from "@/lib/backend";
 
-   • Balances are NEVER stored as editable numbers. They are derived from an
-     append-only, double-entry ledger (every posting set sums to zero per asset).
-   • All executions are SIMULATED and flagged `simulated: true`.
-   • In production these operations move to server-side services (Supabase
-     edge functions / backend) with authorisation, idempotency and audit.
+/* ══════════════════════════════════════════════════════════════════
+   Solventra account store.
+
+   The database (Lovable Cloud) is the source of truth. This store is a
+   client cache: it loads the signed-in user's records, refreshes when the
+   database reports a change (realtime), and sends every money movement
+   to the server. Trades, conversions and live-priced investments are
+   priced server-side by edge functions; the browser never sets a price.
    ══════════════════════════════════════════════════════════════════ */
 
 export type InvestorClass = "retail" | "professional" | "accredited" | "institutional" | "corporate";
@@ -23,11 +28,16 @@ export interface User {
   email: string;
   phone?: string;
   country: string;
+  address?: string;
+  occupation?: string;
+  dob?: string;
   classification: InvestorClass;
   kycStatus: KycStatus;
+  kycNote?: string;
   derivativesApproved: boolean;
   mfaEnabled: boolean;
   role: "investor" | "admin";
+  status: "active" | "restricted" | "closed";
   createdAt: number;
 }
 
@@ -35,9 +45,9 @@ export interface LedgerEntry {
   id: string;
   txId: string;
   ts: number;
-  account: string; // e.g. user, user:pending, user:invest:<pid>, ext:bank, venue, fees
-  asset: string; // currency, crypto symbol or instrument id
-  amount: number; // signed
+  account: string;
+  asset: string;
+  amount: number;
   memo: string;
 }
 
@@ -63,17 +73,16 @@ export interface Order {
   createdAt: number;
   updatedAt: number;
   events: { status: OrderStatus; ts: number; note?: string }[];
-  simulated: true;
 }
 
 export interface Position {
-  qty: number; // signed for margin products
+  qty: number;
   avgPrice: number;
-  realized: number; // in quote currency
+  realized: number;
 }
 
 export type TxStatus = "pending" | "processing" | "completed" | "failed" | "rejected" | "reversed" | "under_review";
-export type TxType = "deposit" | "withdrawal" | "transfer" | "conversion" | "trade" | "subscription" | "redemption" | "income";
+export type TxType = "deposit" | "withdrawal" | "transfer" | "conversion" | "trade" | "subscription" | "redemption" | "income" | "adjustment";
 
 export interface Transaction {
   id: string;
@@ -91,7 +100,6 @@ export interface Transaction {
   note?: string;
   approvals?: { by: string; role: string; ts: number }[];
   checks?: string[];
-  simulated: true;
 }
 
 export interface OptionLeg {
@@ -99,8 +107,8 @@ export interface OptionLeg {
   side: OrderSide;
   strike: number;
   expiry: string;
-  qty: number; // contracts (x100)
-  premium: number; // per share
+  qty: number;
+  premium: number;
 }
 
 export interface OptionStrategy {
@@ -108,10 +116,9 @@ export interface OptionStrategy {
   underlying: string;
   name: string;
   legs: OptionLeg[];
-  netPremium: number; // + debit paid, - credit received (USD, total)
+  netPremium: number;
   ts: number;
   status: "filled" | "closed";
-  simulated: true;
 }
 
 export interface Notification {
@@ -133,13 +140,47 @@ export interface PriceAlert {
   createdAt: number;
 }
 
-export interface Subscription {
+export interface InvestmentProduct {
+  id: string;
+  name: string;
+  category: string;
+  summary: string;
+  description: string;
+  currency: string;
+  pricing: "live" | "nav" | "fixed";
+  priceSymbol?: string;
+  unitPrice?: number;
+  annualRate?: number;
+  termDays?: number;
+  minAmount: number;
+  entryFee: number;
+  earlyExit: "allowed" | "forfeit_interest" | "locked";
+  risk: 1 | 2 | 3 | 4 | 5;
+  liquidity: string;
+  yieldLabel: string;
+  structure: string;
+  custody: string;
+  feesLabel: string;
+  image?: string;
+  sort: number;
+  active: boolean;
+}
+
+export interface Holding {
   id: string;
   productId: string;
-  amount: number;
   currency: string;
+  amount: number;
+  invested: number;
+  units?: number;
+  entryPrice?: number;
+  annualRate?: number;
+  termDays?: number;
+  maturesAt?: number;
+  status: "active" | "redeemed";
+  redeemedAmount?: number;
   ts: number;
-  status: "active" | "redeemed" | "pending";
+  redeemedAt?: number;
 }
 
 export interface Ticket {
@@ -158,7 +199,7 @@ export interface AllowlistAddress {
   network: string;
   address: string;
   createdAt: number;
-  activeFrom: number; // 24h cooling-off
+  activeFrom: number;
 }
 
 export interface AuditEvent {
@@ -169,7 +210,7 @@ export interface AuditEvent {
   detail: string;
 }
 
-export interface Session {
+export interface DeviceSession {
   id: string;
   device: string;
   location: string;
@@ -188,68 +229,71 @@ interface Settings {
   marketingEmails: boolean;
 }
 
-export interface ActionResult {
-  ok: boolean;
-  error?: string;
-  id?: string;
-}
-
 interface AccountState {
+  /** Auth has been checked and, if signed in, the account has loaded. */
+  ready: boolean;
+  loadError: string | null;
+  session: Session | null;
   user: User | null;
+  /** One synthetic entry per account and asset, holding its balance. */
   ledger: LedgerEntry[];
+  /** The most recent real ledger postings, for history views. */
+  ledgerRecent: LedgerEntry[];
   positions: Record<string, Position>;
   orders: Order[];
   transactions: Transaction[];
   notifications: Notification[];
   alerts: PriceAlert[];
   watchlist: string[];
-  subscriptions: Subscription[];
+  holdings: Holding[];
+  products: InvestmentProduct[];
   tickets: Ticket[];
   allowlist: AllowlistAddress[];
   audit: AuditEvent[];
-  sessions: Session[];
+  sessions: DeviceSession[];
   settings: Settings;
   optionStrategies: OptionStrategy[];
 
-  register: (u: Omit<User, "id" | "createdAt" | "kycStatus" | "derivativesApproved" | "mfaEnabled" | "role">) => void;
-  login: (email: string, asAdmin?: boolean) => ActionResult;
-  logout: () => void;
-  updateUser: (patch: Partial<User>) => void;
-  submitKyc: () => void;
-  setKyc: (status: KycStatus, actor: string) => void;
+  setSession: (s: Session | null) => Promise<void>;
+  refresh: () => Promise<void>;
+  loadProducts: () => Promise<void>;
+  logout: () => Promise<void>;
+  updateUser: (patch: Partial<Pick<User, "name" | "phone" | "country" | "address" | "occupation">>) => Promise<ActionResult>;
+  submitKyc: (input: { idType: string; idNumber: string; document: File; selfie?: File; addressProof?: File; details?: Record<string, string> }) => Promise<ActionResult>;
   completeAppropriateness: (passed: boolean) => void;
 
-  placeOrder: (o: { instrumentId: string; side: OrderSide; type: OrderType; qty: number; limitPrice?: number; stopPrice?: number; tif?: Order["tif"] }) => ActionResult;
-  cancelOrder: (id: string) => void;
-  placeOptionStrategy: (underlying: string, name: string, legs: OptionLeg[]) => ActionResult;
+  placeOrder: (o: { instrumentId: string; side: OrderSide; type: OrderType; qty: number; limitPrice?: number; stopPrice?: number; tif?: Order["tif"]; fundFrom?: string }) => Promise<ActionResult>;
+  cancelOrder: (id: string) => Promise<ActionResult>;
+  placeOptionStrategy: (underlying: string, name: string, legs: OptionLeg[]) => Promise<ActionResult>;
   matchOrders: () => void;
 
-  deposit: (currency: string, amount: number, method: string, network?: string) => ActionResult;
-  withdraw: (currency: string, amount: number, destination: string, network?: string) => ActionResult;
-  approveWithdrawal: (txId: string, by: string, role: string) => void;
-  rejectWithdrawal: (txId: string, by: string) => void;
-  convert: (from: string, to: string, amount: number) => ActionResult;
-  subscribe: (productId: string, amount: number, currency: string, productName: string) => ActionResult;
-  redeem: (subId: string) => ActionResult;
+  deposit: (currency: string, amount: number) => Promise<ActionResult & { authorization_url?: string }>;
+  verifyDeposit: (reference: string) => Promise<ActionResult & { status?: string }>;
+  withdraw: (currency: string, amount: number, bank: { bank_name: string; account_number: string; account_name: string }) => Promise<ActionResult>;
+  convert: (from: string, to: string, amount: number) => Promise<ActionResult>;
+  invest: (productId: string, amount: number, payCurrency?: string) => Promise<ActionResult>;
+  redeem: (holdingId: string) => Promise<ActionResult>;
 
   toggleWatch: (id: string) => void;
   addAlert: (a: Omit<PriceAlert, "id" | "createdAt" | "active">) => void;
   removeAlert: (id: string) => void;
   markRead: (id?: string) => void;
-  addTicket: (subject: string, category: string, body: string) => void;
-  replyTicket: (id: string, body: string) => void;
+  addTicket: (subject: string, category: string, body: string) => Promise<ActionResult>;
+  replyTicket: (id: string, body: string) => Promise<ActionResult>;
   addAllowlist: (a: Omit<AllowlistAddress, "id" | "createdAt" | "activeFrom">) => void;
   removeAllowlist: (id: string) => void;
   revokeSession: (id: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
-  log: (action: string, detail: string, actor?: string) => void;
-  resetDemo: () => void;
+  log: (action: string, detail: string) => void;
 }
 
 /* ── helpers ─────────────────────────────────────────────── */
 
 export const CASH_SETTLED = new Set(["crypto", "stock", "etf", "commodity", "bond"]);
 export const isMarginProduct = (i: Instrument) => i.assetClass === "forex" || i.assetClass === "future";
+
+/** Instruments the server can price and execute right now. */
+export const isLiveTradable = (i?: Instrument) => !!i && ((i.assetClass === "crypto" && i.symbol !== "USDT") || i.id === "XAU.CMD");
 
 /** Ledger asset key for a cash-settled instrument */
 export const assetKeyFor = (i: Instrument) => (i.assetClass === "crypto" ? i.symbol : i.id);
@@ -281,7 +325,7 @@ export function marginRequirement(i: Instrument, qty: number, price: number) {
   }
   if (i.assetClass === "forex") {
     const notionalUSD = Math.abs(qty) * price * (FX_TO_USD[i.quote] ?? 1);
-    return notionalUSD / 30; // retail leverage cap 1:30
+    return notionalUSD / 30;
   }
   return 0;
 }
@@ -294,18 +338,7 @@ export function valueUSD(asset: string, qty: number) {
   return qty * assetPriceUSD(asset);
 }
 
-function post(txId: string, memo: string, legs: [string, string, number][]): LedgerEntry[] {
-  // Double-entry guard: per-asset postings must net to zero.
-  const net: Record<string, number> = {};
-  legs.forEach(([, asset, amt]) => (net[asset] = (net[asset] ?? 0) + amt));
-  for (const [asset, sum] of Object.entries(net)) {
-    if (Math.abs(sum) > 1e-8) throw new Error(`Unbalanced ledger posting for ${asset}: ${sum}`);
-  }
-  const ts = Date.now();
-  return legs.map(([account, asset, amount]) => ({ id: uid("LE"), txId, ts, account, asset, amount, memo }));
-}
-
-/** Derive balances for an account prefix from the ledger */
+/** Derive balances for an account from the ledger */
 export function balancesOf(ledger: LedgerEntry[], account = "user") {
   const out: Record<string, number> = {};
   for (const e of ledger) {
@@ -314,6 +347,20 @@ export function balancesOf(ledger: LedgerEntry[], account = "user") {
   }
   for (const k of Object.keys(out)) if (Math.abs(out[k]) < 1e-10) delete out[k];
   return out;
+}
+
+/** Current value of an investment holding, mirroring the database's holding_value(). */
+export function holdingValue(h: Holding, p?: InvestmentProduct) {
+  if (h.status === "redeemed") return h.redeemedAmount ?? 0;
+  if (!p) return h.invested;
+  if (p.pricing === "fixed") {
+    const end = Math.min(Date.now(), h.maturesAt ?? Date.now());
+    const days = Math.max(0, (end - h.ts) / 86_400_000);
+    return h.invested * (1 + (h.annualRate ?? 0) * (days / 365));
+  }
+  if (p.pricing === "nav") return (h.units ?? 0) * (p.unitPrice ?? 0);
+  const live = p.priceSymbol === "PAXG" ? getPrice("XAU.CMD") : assetPriceUSD(p.priceSymbol ?? "");
+  return (h.units ?? 0) * (live || h.entryPrice || 0);
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -326,561 +373,415 @@ const DEFAULT_SETTINGS: Settings = {
   marketingEmails: false,
 };
 
-const fresh = () => ({
+const EMPTY = {
   user: null as User | null,
   ledger: [] as LedgerEntry[],
+  ledgerRecent: [] as LedgerEntry[],
   positions: {} as Record<string, Position>,
   orders: [] as Order[],
   transactions: [] as Transaction[],
   notifications: [] as Notification[],
   alerts: [] as PriceAlert[],
-  watchlist: ["BTC-USD", "ETH-USD", "NVDA.NASDAQ", "EURUSD.FX", "XAU.CMD"],
-  subscriptions: [] as Subscription[],
+  watchlist: [] as string[],
+  holdings: [] as Holding[],
   tickets: [] as Ticket[],
-  allowlist: [] as AllowlistAddress[],
   audit: [] as AuditEvent[],
-  sessions: [] as Session[],
-  settings: DEFAULT_SETTINGS,
+  sessions: [] as DeviceSession[],
   optionStrategies: [] as OptionStrategy[],
-});
+};
 
-/** Seed a demo portfolio so every screen has realistic (simulated) data */
-function seedPortfolio(): Pick<AccountState, "ledger" | "positions" | "transactions" | "notifications" | "orders" | "subscriptions"> {
-  const ledger: LedgerEntry[] = [];
-  const transactions: Transaction[] = [];
-  const positions: Record<string, Position> = {};
-  const orders: Order[] = [];
-  const day = 86_400_000;
-  const now = Date.now();
+const ms = (t?: string | null) => (t ? Date.parse(t) : 0);
+const num = (v: unknown) => (v === null || v === undefined ? undefined : Number(v));
 
-  const deposits: [string, number][] = [
-    ["USD", 185_000],
-    ["EUR", 12_000],
-    ["GBP", 8_500],
-    ["NGN", 4_500_000],
-  ];
-  deposits.forEach(([ccy, amt], k) => {
-    const txId = uid("TX");
-    const ts = now - (180 - k) * day;
-    post(txId, `Deposit ${ccy}`, [["ext:bank", ccy, -amt], ["user", ccy, amt]]).forEach((e) => ledger.push({ ...e, ts }));
-    transactions.push({
-      id: txId, ts, type: "deposit", amount: amt, currency: ccy, source: "Bank transfer (demo)", destination: `${ccy} account`,
-      fee: 0, status: "completed", providerRef: uid("PRV"), simulated: true, checks: ["AML screening: clear", "Name match: passed"],
-    });
-  });
-
-  const buys: [string, number, number, number][] = [
-    // instrumentId, qty, entry price multiplier, days ago
-    ["BTC-USD", 0.42, 0.78, 160],
-    ["ETH-USD", 3.14326, 0.86, 150],
-    ["SOL-USD", 52.236, 0.74, 120],
-    ["ADA-USD", 5752.452, 1.06, 110],
-    ["LTC-USD", 42.6734, 0.92, 95],
-    ["USDC-USD", 2500, 1, 80],
-    ["NVDA.NASDAQ", 60, 0.71, 170],
-    ["AAPL.NASDAQ", 25, 0.9, 140],
-    ["MSFT.NASDAQ", 12, 0.94, 130],
-    ["SPY.ETF", 18, 0.91, 175],
-    ["GLD.ETF", 20, 0.88, 100],
-    ["XAU.CMD", 2, 0.86, 90],
-    ["UST10Y.BOND", 150, 1.01, 60],
-    ["ASML.Euronext", 4, 1.04, 70],
-    ["DANGCEM.NGX", 1200, 0.82, 65],
-  ];
-  for (const [id, qty, mult, ago] of buys) {
-    const inst = INSTRUMENT_MAP[id];
-    const px = inst.price * mult;
-    const notional = qty * px;
-    const fee = feeFor(inst, notional, qty);
-    const ccy = inst.quote;
-    const txId = uid("OR");
-    const ts = now - ago * day;
-    const key = assetKeyFor(inst);
-    post(txId, `Buy ${qty} ${inst.symbol}`, [
-      ["user", ccy, -notional],
-      ["venue", ccy, notional],
-      ["venue", key, -qty],
-      ["user", key, qty],
-      ["user", ccy, -fee],
-      ["fees", ccy, fee],
-    ]).forEach((e) => ledger.push({ ...e, ts }));
-    positions[id] = { qty, avgPrice: px, realized: 0 };
-    orders.push({
-      id: txId, instrumentId: id, side: "buy", type: "market", qty, tif: "GTC", status: "filled", filledQty: qty, avgFillPrice: px,
-      fee, feeCurrency: ccy, createdAt: ts, updatedAt: ts, simulated: true,
-      events: [{ status: "submitted", ts }, { status: "accepted", ts: ts + 40 }, { status: "filled", ts: ts + 120 }],
-    });
-  }
-
-  const notifications: Notification[] = [
-    { id: uid("N"), ts: now - 3 * 60_000, category: "security", title: "New sign-in", body: "Signed in from Chrome on Windows · Lagos, NG.", read: false, link: "/app/security" },
-    { id: uid("N"), ts: now - 2 * 3_600_000, category: "trade", title: "Order filled", body: "Buy 60 NVDA filled (simulated).", read: false, link: "/app/reports" },
-    { id: uid("N"), ts: now - 9 * 3_600_000, category: "income", title: "Dividend received", body: "AAPL dividend $6.25 credited (simulated).", read: false, link: "/app/portfolio" },
-    { id: uid("N"), ts: now - 26 * 3_600_000, category: "regulatory", title: "Updated risk disclosure", body: "Please review the updated derivatives risk disclosure.", read: true, link: "/disclosures" },
-    { id: uid("N"), ts: now - 50 * 3_600_000, category: "funding", title: "Deposit completed", body: "USD 185,000.00 credited to your USD account.", read: true, link: "/app/accounts" },
-  ];
-
-  return { ledger, positions, transactions, notifications, orders, subscriptions: [] };
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function mapProduct(r: any): InvestmentProduct {
+  return {
+    id: r.id, name: r.name, category: r.category, summary: r.summary, description: r.description, currency: r.currency,
+    pricing: r.pricing, priceSymbol: r.price_symbol ?? undefined, unitPrice: num(r.unit_price), annualRate: num(r.annual_rate),
+    termDays: r.term_days ?? undefined, minAmount: Number(r.min_amount), entryFee: Number(r.entry_fee), earlyExit: r.early_exit,
+    risk: r.risk, liquidity: r.liquidity, yieldLabel: r.yield_label, structure: r.structure, custody: r.custody,
+    feesLabel: r.fees_label, image: r.image ?? undefined, sort: r.sort, active: r.active,
+  };
 }
 
-function defaultSessions(): Session[] {
-  const now = Date.now();
-  return [
-    { id: uid("S"), device: "Chrome · Windows 11", location: "Lagos, NG", ip: "102.89.xx.xx", lastActive: now, current: true },
-    { id: uid("S"), device: "NEXORA iOS · iPhone 16", location: "Lagos, NG", ip: "105.112.xx.xx", lastActive: now - 5 * 3_600_000, current: false },
-    { id: uid("S"), device: "Safari · macOS", location: "London, UK", ip: "81.2.xx.xx", lastActive: now - 6 * 86_400_000, current: false },
-  ];
+async function loadAccount(uid: string) {
+  const [profile, roles, balances, recent, positions, orders, txs, notifs, holdings, tickets, audit, products] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", uid).maybeSingle(),
+    supabase.from("user_roles").select("role").eq("user_id", uid),
+    supabase.from("account_balances").select("account,asset,balance").eq("user_id", uid),
+    supabase.from("ledger_entries").select("id,tx_id,account,asset,amount,memo,created_at").eq("user_id", uid).order("id", { ascending: false }).limit(300),
+    supabase.from("positions").select("*").eq("user_id", uid),
+    supabase.from("orders").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(300),
+    supabase.from("transactions").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(300),
+    supabase.from("notifications").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(100),
+    supabase.from("holdings").select("*").eq("user_id", uid).order("created_at", { ascending: false }),
+    supabase.from("tickets").select("*, ticket_messages(sender, body, created_at)").eq("user_id", uid).order("created_at", { ascending: false }),
+    supabase.from("audit_log").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(100),
+    supabase.from("investment_products").select("*").order("sort"),
+  ]);
+  if (profile.error) throw new Error(profile.error.message);
+  if (!profile.data) throw new Error("Your profile is still being created. Refresh in a moment.");
+  const p = profile.data as any;
+
+  const user: User = {
+    id: p.id, name: p.name || p.email.split("@")[0], email: p.email, phone: p.phone ?? undefined, country: p.country,
+    address: p.address ?? undefined, occupation: p.occupation ?? undefined, dob: p.date_of_birth ?? undefined,
+    classification: p.classification, kycStatus: p.kyc_status, kycNote: p.kyc_note ?? undefined,
+    derivativesApproved: p.derivatives_approved, mfaEnabled: false,
+    role: (roles.data ?? []).some((r: any) => r.role === "admin") ? "admin" : "investor",
+    status: p.status, createdAt: ms(p.created_at),
+  };
+
+  const ledger: LedgerEntry[] = (balances.data ?? []).map((b: any, i: number) => ({
+    id: `BAL${i}`, txId: "balance", ts: 0, account: b.account, asset: b.asset, amount: Number(b.balance), memo: "Balance",
+  }));
+  const ledgerRecent: LedgerEntry[] = (recent.data ?? []).reverse().map((e: any) => ({
+    id: String(e.id), txId: e.tx_id, ts: ms(e.created_at), account: e.account, asset: e.asset, amount: Number(e.amount), memo: e.memo,
+  }));
+  const posMap: Record<string, Position> = {};
+  for (const r of (positions.data ?? []) as any[]) posMap[r.instrument_id] = { qty: Number(r.qty), avgPrice: Number(r.avg_price), realized: Number(r.realized) };
+
+  return {
+    user,
+    ledger,
+    ledgerRecent,
+    positions: posMap,
+    orders: ((orders.data ?? []) as any[]).map((o): Order => ({
+      id: o.id, instrumentId: o.instrument_id, side: o.side, type: o.type, qty: Number(o.qty), limitPrice: num(o.limit_price),
+      stopPrice: num(o.stop_price), tif: o.tif, status: o.status, filledQty: Number(o.filled_qty), avgFillPrice: Number(o.avg_fill_price),
+      fee: Number(o.fee), feeCurrency: o.fee_currency, reason: o.reason ?? undefined, createdAt: ms(o.created_at), updatedAt: ms(o.updated_at),
+      events: Array.isArray(o.events) ? o.events : [],
+    })),
+    transactions: ((txs.data ?? []) as any[]).map((t): Transaction => ({
+      id: t.id, ts: ms(t.created_at), type: t.type, amount: Number(t.amount), currency: t.currency, source: t.source,
+      destination: t.destination, fee: Number(t.fee), status: t.status, providerRef: t.provider_ref ?? t.id, network: t.network ?? undefined,
+      address: t.address ?? undefined, note: t.note ?? undefined, approvals: t.approvals ?? [], checks: t.checks ?? [],
+    })),
+    notifications: ((notifs.data ?? []) as any[]).map((n): Notification => ({
+      id: String(n.id), ts: ms(n.created_at), category: n.category, title: n.title, body: n.body, read: n.read, link: n.link ?? undefined,
+    })),
+    holdings: ((holdings.data ?? []) as any[]).map((h): Holding => ({
+      id: h.id, productId: h.product_id, currency: h.currency, amount: Number(h.amount), invested: Number(h.invested),
+      units: num(h.units), entryPrice: num(h.entry_price), annualRate: num(h.annual_rate), termDays: h.term_days ?? undefined,
+      maturesAt: h.matures_at ? ms(h.matures_at) : undefined, status: h.status, redeemedAmount: num(h.redeemed_amount),
+      ts: ms(h.created_at), redeemedAt: h.redeemed_at ? ms(h.redeemed_at) : undefined,
+    })),
+    tickets: ((tickets.data ?? []) as any[]).map((t): Ticket => ({
+      id: t.id, subject: t.subject, category: t.category, status: t.status, createdAt: ms(t.created_at),
+      messages: ((t.ticket_messages ?? []) as any[])
+        .map((m) => ({ from: m.sender, body: m.body, ts: ms(m.created_at) }))
+        .sort((a, b) => a.ts - b.ts),
+    })),
+    audit: ((audit.data ?? []) as any[]).map((a): AuditEvent => ({ id: String(a.id), ts: ms(a.created_at), actor: a.actor, action: a.action, detail: a.detail })),
+    products: ((products.data ?? []) as any[]).map(mapProduct),
+    watchlist: (p.watchlist ?? []) as string[],
+    alerts: (Array.isArray(p.alerts) ? p.alerts : []) as PriceAlert[],
+    profileSettings: (p.settings ?? {}) as Partial<Settings>,
+  };
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+/* ── realtime & background work ─────────────────────────── */
+
+let channel: ReturnType<typeof supabase.channel> | null = null;
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+let matchTimer: ReturnType<typeof setInterval> | undefined;
+let loadingFor: string | null = null;
+
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => void useAccount.getState().refresh(), 350);
 }
 
-function notify(n: Omit<Notification, "id" | "ts" | "read">): Notification {
-  return { ...n, id: uid("N"), ts: Date.now(), read: false };
+function subscribeRealtime(uid: string) {
+  if (channel) void supabase.removeChannel(channel);
+  const tables = ["orders", "positions", "transactions", "holdings", "notifications", "tickets", "ledger_entries", "audit_log"];
+  let c = supabase.channel(`account-${uid}`);
+  for (const table of tables) c = c.on("postgres_changes", { event: "*", schema: "public", table, filter: `user_id=eq.${uid}` }, scheduleRefresh);
+  c = c.on("postgres_changes", { event: "*", schema: "public", table: "profiles", filter: `id=eq.${uid}` }, scheduleRefresh);
+  c = c.on("postgres_changes", { event: "*", schema: "public", table: "investment_products" }, () => void useAccount.getState().loadProducts());
+  c = c.on("postgres_changes", { event: "INSERT", schema: "public", table: "ticket_messages" }, scheduleRefresh);
+  channel = c.subscribe();
+
+  // Resting limit/stop orders are filled by the server matcher; nudge it while there are open orders.
+  clearInterval(matchTimer);
+  matchTimer = setInterval(() => {
+    const open = useAccount.getState().orders.some((o) => o.status === "accepted" || o.status === "triggered");
+    if (open) void callFunction("trade", { action: "match" });
+  }, 15_000);
 }
 
-const REVIEW_THRESHOLD_USD = 10_000;
+function stopRealtime() {
+  if (channel) void supabase.removeChannel(channel);
+  channel = null;
+  clearInterval(matchTimer);
+  clearTimeout(refreshTimer);
+}
+
+const saveProfile = (patch: Record<string, unknown>) => {
+  const id = useAccount.getState().user?.id;
+  if (id) void supabase.from("profiles").update(patch).eq("id", id);
+};
 
 /* ── store ──────────────────────────────────────────────── */
 
 export const useAccount = create<AccountState>()(
   persist(
-    (set, get) => {
-      const audit = (action: string, detail: string, actor?: string) =>
-        set((s) => ({ audit: [{ id: uid("AU"), ts: Date.now(), actor: actor ?? s.user?.email ?? "system", action, detail }, ...s.audit].slice(0, 500) }));
+    (set, get) => ({
+      ready: !isBackendConfigured,
+      loadError: isBackendConfigured ? null : "The app is not connected to its backend yet.",
+      session: null,
+      products: [],
+      allowlist: [],
+      settings: DEFAULT_SETTINGS,
+      ...EMPTY,
 
-      /** Execute a fill: ledger postings + position update */
-      const executeFill = (o: Order, price: number): ActionResult => {
-        const s = get();
-        const inst = INSTRUMENT_MAP[o.instrumentId];
-        const ccy = inst.quote;
-        const qty = o.qty;
-        const notional = qty * price * (isMarginProduct(inst) ? multiplierOf(inst) : 1);
-        const fee = feeFor(inst, notional, qty);
-        const bal = balancesOf(s.ledger);
-        const pos = s.positions[o.instrumentId] ?? { qty: 0, avgPrice: 0, realized: 0 };
-        let legs: [string, string, number][] = [];
-        let newPos: Position;
-
-        if (!isMarginProduct(inst)) {
-          const key = assetKeyFor(inst);
-          if (o.side === "buy") {
-            if ((bal[ccy] ?? 0) < notional + fee) return { ok: false, error: `Insufficient ${ccy} balance. Convert or deposit ${ccy} first.` };
-            legs = [["user", ccy, -notional], ["venue", ccy, notional], ["venue", key, -qty], ["user", key, qty]];
-            const nq = pos.qty + qty;
-            newPos = { qty: nq, avgPrice: (pos.qty * pos.avgPrice + qty * price) / nq, realized: pos.realized };
-          } else {
-            if ((bal[key] ?? 0) < qty - 1e-9) return { ok: false, error: `Insufficient ${inst.symbol} holdings.` };
-            legs = [["user", key, -qty], ["venue", key, qty], ["venue", ccy, -notional], ["user", ccy, notional]];
-            newPos = { qty: pos.qty - qty, avgPrice: pos.avgPrice, realized: pos.realized + (price - pos.avgPrice) * qty };
-          }
-          if ((bal[ccy] ?? 0) + (o.side === "sell" ? notional : 0) < fee) return { ok: false, error: `Insufficient ${ccy} to cover fees.` };
-          legs.push(["user", ccy, -fee], ["fees", ccy, fee]);
-        } else {
-          // Margin product: no notional exchange. Realised P&L settles to USD cash.
-          const signed = o.side === "buy" ? qty : -qty;
-          const mult = multiplierOf(inst);
-          const fx = FX_TO_USD[ccy] ?? 1;
-          const feeUSD = fee * fx;
-          let realizedQuote = 0;
-          let nq = pos.qty + signed;
-          let avg = pos.avgPrice;
-          if (pos.qty !== 0 && Math.sign(pos.qty) !== Math.sign(signed)) {
-            const closing = Math.min(Math.abs(signed), Math.abs(pos.qty));
-            realizedQuote = (price - pos.avgPrice) * closing * Math.sign(pos.qty) * mult;
-            if (Math.abs(signed) > Math.abs(pos.qty)) avg = price;
-          } else {
-            avg = nq === 0 ? 0 : (Math.abs(pos.qty) * pos.avgPrice + Math.abs(signed) * price) / Math.abs(nq);
-          }
-          if (Math.abs(nq) < 1e-9) nq = 0;
-          // Margin check for increased exposure
-          const used = marginUsed(s.positions, o.instrumentId);
-          const need = marginRequirement(inst, nq, price);
-          if (Math.abs(nq) > Math.abs(pos.qty) && (bal.USD ?? 0) - used < need + feeUSD)
-            return { ok: false, error: `Insufficient margin. Requires ${need.toFixed(2)} USD available.` };
-          const pnlUSD = realizedQuote * fx;
-          if (Math.abs(pnlUSD) > 1e-9) legs.push(["venue:pnl", "USD", -pnlUSD], ["user", "USD", pnlUSD]);
-          legs.push(["user", "USD", -feeUSD], ["fees", "USD", feeUSD]);
-          newPos = { qty: nq, avgPrice: nq === 0 ? 0 : avg, realized: pos.realized + realizedQuote };
+      setSession: async (session) => {
+        const uidNow = session?.user.id ?? null;
+        const prev = get().session?.user.id ?? null;
+        set({ session });
+        if (!uidNow) {
+          stopRealtime();
+          loadingFor = null;
+          set({ ...EMPTY, ready: true, loadError: null });
+          void get().loadProducts();
+          return;
         }
+        if (uidNow === prev && get().user) return;
+        if (loadingFor === uidNow) return;
+        loadingFor = uidNow;
+        set({ ready: false, loadError: null });
+        await get().refresh();
+        loadingFor = null;
+        if (get().session?.user.id !== uidNow) return;
+        subscribeRealtime(uidNow);
+        set({ ready: true });
+      },
 
-        const entries = post(o.id, `${o.side.toUpperCase()} ${qty} ${inst.symbol} @ ${price}`, legs);
+      refresh: async () => {
+        const uidNow = get().session?.user.id;
+        if (!uidNow) return;
+        try {
+          const { profileSettings, ...data } = await loadAccount(uidNow);
+          if (get().session?.user.id !== uidNow) return; // signed out meanwhile
+          set({ ...data, settings: { ...get().settings, ...profileSettings }, loadError: null });
+        } catch (e) {
+          set({ loadError: e instanceof Error ? e.message : "Could not load your account." });
+        }
+      },
+
+      loadProducts: async () => {
+        if (!isBackendConfigured) return;
+        const { data } = await supabase.from("investment_products").select("*").order("sort");
+        if (data) set({ products: data.map(mapProduct) });
+      },
+
+      logout: async () => {
+        await supabase.auth.signOut();
+        stopRealtime();
+        set({ ...EMPTY, session: null, ready: true });
+      },
+
+      updateUser: async (patch) => {
+        const u = get().user;
+        if (!u) return { ok: false, error: "Please sign in." };
+        const { error } = await supabase.from("profiles").update(patch).eq("id", u.id);
+        if (error) return { ok: false, error: error.message };
+        set({ user: { ...u, ...patch } });
+        void callRpc("client_log", { _action: "profile.update", _detail: Object.keys(patch).join(", ") });
+        return { ok: true };
+      },
+
+      submitKyc: async ({ idType, idNumber, document, selfie, addressProof, details }) => {
+        const u = get().user;
+        if (!u) return { ok: false, error: "Please sign in." };
+        const upload = async (f: File | undefined, label: string) => {
+          if (!f) return null;
+          if (f.size > 10 * 1024 * 1024) throw new Error(`${label} is larger than 10 MB.`);
+          const ext = (f.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+          const path = `${u.id}/${label.toLowerCase().replace(/\s+/g, "-")}-${Date.now()}.${ext}`;
+          const { error } = await supabase.storage.from("kyc-documents").upload(path, f, { contentType: f.type, upsert: false });
+          if (error) throw new Error(`${label}: ${error.message}`);
+          return path;
+        };
+        try {
+          const doc = await upload(document, "Identity document");
+          const sel = await upload(selfie, "Selfie");
+          const addr = await upload(addressProof, "Proof of address");
+          const r = await callRpc("submit_kyc", { _id_type: idType, _id_number: idNumber, _document_path: doc, _selfie_path: sel, _address_proof_path: addr, _details: details ?? {} });
+          if (r.ok) await get().refresh();
+          return r;
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : "Upload failed." };
+        }
+      },
+
+      completeAppropriateness: (passed) => {
+        void callRpc("client_log", { _action: "security.appropriateness", _detail: passed ? "passed" : "not passed" });
+      },
+
+      placeOrder: async (input) => {
+        const s = get();
+        const inst = INSTRUMENT_MAP[input.instrumentId];
+        if (!s.user) return { ok: false, error: "Please sign in." };
+        if (!inst) return { ok: false, error: "Unknown instrument." };
+        if (!isLiveTradable(inst)) return { ok: false, error: `${inst.symbol} is not open for live trading yet. Crypto and gold are available now.` };
+        if (!(input.qty > 0)) return { ok: false, error: "Enter a quantity greater than zero." };
+        const r = await callFunction("trade", {
+          action: "place", instrument_id: inst.id, side: input.side, type: input.type, qty: input.qty,
+          limit_price: input.limitPrice, stop_price: input.stopPrice, tif: input.tif ?? "GTC", fund_from: input.fundFrom,
+        });
+        await get().refresh();
+        return r;
+      },
+
+      cancelOrder: async (id) => {
+        const r = await callRpc("cancel_order", { _order: id });
+        await get().refresh();
+        return r;
+      },
+
+      placeOptionStrategy: async () => ({ ok: false, error: "Options trading is not available yet." }),
+
+      matchOrders: () => {
+        // Price alerts are checked against live quotes in the browser.
+        const alerts = get().alerts.filter((a) => a.active);
+        if (!alerts.length || !get().user) return;
+        const quotes = useMarket.getState().quotes;
+        const fired: PriceAlert[] = [];
+        for (const a of alerts) {
+          const px = quotes[a.instrumentId]?.price;
+          if (px && ((a.condition === "above" && px >= a.price) || (a.condition === "below" && px <= a.price))) fired.push(a);
+        }
+        if (!fired.length) return;
+        const next = get().alerts.map((x) => (fired.some((f) => f.id === x.id) ? { ...x, active: false } : x));
+        set({ alerts: next });
+        saveProfile({ alerts: next });
+        const uidNow = get().user!.id;
+        for (const a of fired) {
+          const inst = INSTRUMENT_MAP[a.instrumentId];
+          void supabase.from("notifications").insert({
+            user_id: uidNow, category: "alert", title: `Price alert: ${inst?.symbol ?? a.instrumentId}`,
+            body: `${inst?.symbol ?? a.instrumentId} is ${a.condition} ${a.price}.`, link: `/app/markets/${encodeURIComponent(a.instrumentId)}`,
+          });
+        }
+      },
+
+      deposit: async (currency, amount) => {
+        const callback = `${window.location.origin}/app/accounts`;
+        return (await callFunction("paystack", { action: "init", amount, currency, callback_url: callback })) as ActionResult & { authorization_url?: string };
+      },
+
+      verifyDeposit: async (reference) => {
+        const r = await callFunction("paystack", { action: "verify", reference });
+        await get().refresh();
+        return r as ActionResult & { status?: string };
+      },
+
+      withdraw: async (currency, amount, bank) => {
+        const r = await callRpc("request_withdrawal", { _currency: currency, _amount: amount, _bank: bank });
+        await get().refresh();
+        return r;
+      },
+
+      convert: async (from, to, amount) => {
+        const r = await callFunction("invest", { action: "convert", from, to, amount });
+        await get().refresh();
+        return r;
+      },
+
+      invest: async (productId, amount, payCurrency) => {
+        const r = await callFunction("invest", { action: "subscribe", product_id: productId, amount, pay_currency: payCurrency });
+        await get().refresh();
+        return r;
+      },
+
+      redeem: async (holdingId) => {
+        const r = await callFunction("invest", { action: "redeem", holding_id: holdingId });
+        await get().refresh();
+        return r;
+      },
+
+      toggleWatch: (id) => {
+        const next = get().watchlist.includes(id) ? get().watchlist.filter((x) => x !== id) : [...get().watchlist, id];
+        set({ watchlist: next });
+        saveProfile({ watchlist: next });
+      },
+      addAlert: (a) => {
+        const next = [{ ...a, id: uid("AL"), createdAt: Date.now(), active: true }, ...get().alerts];
+        set({ alerts: next });
+        saveProfile({ alerts: next });
+      },
+      removeAlert: (id) => {
+        const next = get().alerts.filter((a) => a.id !== id);
+        set({ alerts: next });
+        saveProfile({ alerts: next });
+      },
+      markRead: (id) => {
+        set((s) => ({ notifications: s.notifications.map((n) => (!id || n.id === id ? { ...n, read: true } : n)) }));
+        const u = get().user;
+        if (!u) return;
+        const q = supabase.from("notifications").update({ read: true }).eq("user_id", u.id).eq("read", false);
+        void (id ? q.eq("id", Number(id)) : q);
+      },
+
+      addTicket: async (subject, category, body) => {
+        const u = get().user;
+        if (!u) return { ok: false, error: "Please sign in." };
+        const { data, error } = await supabase.from("tickets").insert({ user_id: u.id, subject, category }).select("id").single();
+        if (error) return { ok: false, error: error.message };
+        const m = await supabase.from("ticket_messages").insert({ ticket_id: data.id, sender: "client", author: u.id, body });
+        if (m.error) return { ok: false, error: m.error.message };
+        await get().refresh();
+        return { ok: true, id: data.id };
+      },
+      replyTicket: async (id, body) => {
+        const u = get().user;
+        if (!u) return { ok: false, error: "Please sign in." };
+        const { error } = await supabase.from("ticket_messages").insert({ ticket_id: id, sender: "client", author: u.id, body });
+        if (error) return { ok: false, error: error.message };
+        await get().refresh();
+        return { ok: true };
+      },
+
+      // Crypto withdrawals are not offered yet, so saved addresses stay on this device.
+      addAllowlist: (a) => {
         const now = Date.now();
-        set((st) => ({
-          ledger: [...st.ledger, ...entries],
-          positions: { ...st.positions, [o.instrumentId]: newPos },
-          orders: st.orders.map((x) =>
-            x.id === o.id
-              ? { ...x, status: "filled", filledQty: qty, avgFillPrice: price, fee, feeCurrency: isMarginProduct(inst) ? ccy : ccy, updatedAt: now, events: [...x.events, { status: "filled", ts: now, note: "Simulated execution" }] }
-              : x,
-          ),
-          notifications: [
-            notify({ category: "trade", title: "Order filled (simulated)", body: `${o.side === "buy" ? "Bought" : "Sold"} ${qty} ${inst.symbol} at ${price.toFixed(inst.decimals)} ${ccy}.`, link: "/app/reports" }),
-            ...st.notifications,
-          ],
-        }));
-        audit("order.filled", `${o.id} ${o.side} ${qty} ${inst.symbol} @ ${price}`);
-        return { ok: true, id: o.id };
-      };
-
-      return {
-        ...fresh(),
-
-        register: (u) => {
-          const seed = seedPortfolio();
-          const user: User = { ...u, id: uid("U"), createdAt: Date.now(), kycStatus: "unverified", derivativesApproved: false, mfaEnabled: false, role: "investor" };
-          set({ ...fresh(), ...seed, user, sessions: defaultSessions(), settings: get().settings });
-          audit("auth.register", `Account created for ${u.email}`, u.email);
-        },
-
-        login: (email, asAdmin) => {
-          const existing = get().user;
-          if (existing && existing.email.toLowerCase() === email.toLowerCase()) {
-            set({ user: { ...existing, role: asAdmin ? "admin" : existing.role } });
-            audit("auth.login", "Signed in", email);
-            return { ok: true };
-          }
-          const seed = seedPortfolio();
-          const name = email.split("@")[0].replace(/[._-]/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
-          const user: User = {
-            id: uid("U"), name: asAdmin ? "Operations Admin" : name || "Demo Investor", email, country: "Nigeria",
-            classification: "retail", kycStatus: "verified", derivativesApproved: false, mfaEnabled: true,
-            role: asAdmin ? "admin" : "investor", createdAt: Date.now() - 200 * 86_400_000,
-          };
-          set({ ...fresh(), ...seed, user, sessions: defaultSessions(), settings: get().settings });
-          audit("auth.login", "Signed in (new demo session)", email);
-          return { ok: true };
-        },
-
-        logout: () => {
-          audit("auth.logout", "Signed out");
-          set({ user: null });
-        },
-
-        updateUser: (patch) => {
-          set((s) => ({ user: s.user ? { ...s.user, ...patch } : s.user }));
-          audit("profile.update", Object.keys(patch).join(", "));
-        },
-
-        submitKyc: () => {
-          set((s) => ({
-            user: s.user ? { ...s.user, kycStatus: "pending" } : s.user,
-            notifications: [notify({ category: "account", title: "Verification submitted", body: "Your documents are under review (demo).", link: "/app/settings" }), ...s.notifications],
-          }));
-          audit("kyc.submitted", "Identity documents submitted for review");
-        },
-
-        setKyc: (status, actor) => {
-          set((s) => ({
-            user: s.user ? { ...s.user, kycStatus: status } : s.user,
-            notifications: [notify({ category: "account", title: `Verification ${status}`, body: `Your KYC status changed to ${status}.`, link: "/app/settings" }), ...s.notifications],
-          }));
-          audit("kyc.decision", `KYC set to ${status}`, actor);
-        },
-
-        completeAppropriateness: (passed) => {
-          set((s) => ({ user: s.user ? { ...s.user, derivativesApproved: passed } : s.user }));
-          audit("compliance.appropriateness", passed ? "Derivatives appropriateness: passed" : "Derivatives appropriateness: not passed");
-        },
-
-        placeOrder: (input) => {
-          const s = get();
-          const inst = INSTRUMENT_MAP[input.instrumentId];
-          if (!s.user) return { ok: false, error: "Please sign in." };
-          if (!inst) return { ok: false, error: "Unknown instrument." };
-          if (!(input.qty > 0)) return { ok: false, error: "Enter a quantity greater than zero." };
-          if (s.user.kycStatus !== "verified") return { ok: false, error: "Complete identity verification before trading." };
-          if (isMarginProduct(inst) && !s.user.derivativesApproved && s.user.classification === "retail")
-            return { ok: false, error: "Leveraged products require a passed appropriateness assessment (Security → Trading permissions)." };
-          if ((input.type === "limit" || input.type === "stop_limit") && !(input.limitPrice! > 0)) return { ok: false, error: "Enter a valid limit price." };
-          if ((input.type === "stop" || input.type === "stop_limit") && !(input.stopPrice! > 0)) return { ok: false, error: "Enter a valid stop price." };
-
-          const now = Date.now();
-          const order: Order = {
-            id: uid("OR"), instrumentId: inst.id, side: input.side, type: input.type, qty: input.qty, limitPrice: input.limitPrice,
-            stopPrice: input.stopPrice, tif: input.tif ?? "GTC", status: "accepted", filledQty: 0, avgFillPrice: 0, fee: 0,
-            feeCurrency: inst.quote, createdAt: now, updatedAt: now, simulated: true,
-            events: [{ status: "submitted", ts: now }, { status: "accepted", ts: now + 1, note: "Risk checks passed" }],
-          };
-          set((st) => ({ orders: [order, ...st.orders] }));
-          audit("order.submitted", `${order.id} ${order.side} ${order.qty} ${inst.symbol} ${order.type}`);
-
-          if (input.type === "market") {
-            const px = getPrice(inst.id);
-            const slip = 1 + (input.side === "buy" ? 1 : -1) * 0.0002;
-            const r = executeFill(order, px * slip);
-            if (!r.ok) {
-              set((st) => ({
-                orders: st.orders.map((x) => (x.id === order.id ? { ...x, status: "rejected", reason: r.error, updatedAt: Date.now(), events: [...x.events, { status: "rejected", ts: Date.now(), note: r.error }] } : x)),
-                notifications: [notify({ category: "trade", title: "Order rejected", body: r.error!, link: "/app/reports" }), ...st.notifications],
-              }));
-              return r;
-            }
-            return { ok: true, id: order.id };
-          }
-          get().matchOrders();
-          return { ok: true, id: order.id };
-        },
-
-        placeOptionStrategy: (underlying, name, legs) => {
-          const s = get();
-          if (!s.user) return { ok: false, error: "Please sign in." };
-          if (s.user.kycStatus !== "verified") return { ok: false, error: "Complete identity verification first." };
-          if (!s.user.derivativesApproved && s.user.classification === "retail")
-            return { ok: false, error: "Options require a passed appropriateness assessment (Security → Trading permissions)." };
-          if (!legs.length) return { ok: false, error: "Add at least one leg." };
-          const net = legs.reduce((a, l) => a + (l.side === "buy" ? 1 : -1) * l.premium * l.qty * 100, 0);
-          const contracts = legs.reduce((a, l) => a + l.qty, 0);
-          const fee = contracts * 0.65;
-          const bal = balancesOf(s.ledger);
-          if ((bal.USD ?? 0) < Math.max(net, 0) + fee) return { ok: false, error: "Insufficient USD for premium and fees." };
-          const id = uid("OP");
-          const legsPost: [string, string, number][] = [["user", "USD", -net], ["venue:options", "USD", net], ["user", "USD", -fee], ["fees", "USD", fee]];
-          const entries = post(id, `Options ${name} on ${underlying}`, legsPost);
-          set((st) => ({
-            ledger: [...st.ledger, ...entries],
-            optionStrategies: [{ id, underlying, name, legs, netPremium: net, ts: Date.now(), status: "filled", simulated: true }, ...st.optionStrategies],
-            notifications: [notify({ category: "trade", title: "Options order filled (simulated)", body: `${name} on ${underlying}: ${net >= 0 ? "debit" : "credit"} ${Math.abs(net).toFixed(2)} USD.`, link: "/app/options" }), ...st.notifications],
-          }));
-          audit("options.strategy", `${id} ${name} ${underlying} legs=${legs.length}`);
-          return { ok: true, id };
-        },
-
-        cancelOrder: (id) => {
-          set((s) => ({
-            orders: s.orders.map((o) =>
-              o.id === id && (o.status === "accepted" || o.status === "triggered")
-                ? { ...o, status: "cancelled", updatedAt: Date.now(), events: [...o.events, { status: "cancelled", ts: Date.now(), note: "Cancelled by client" }] }
-                : o,
-            ),
-          }));
-          audit("order.cancelled", id);
-        },
-
-        matchOrders: () => {
-          const open = get().orders.filter((o) => o.status === "accepted" || o.status === "triggered");
-          if (!open.length) return;
-          const quotes = useMarket.getState().quotes;
-          for (const o of open) {
-            const px = quotes[o.instrumentId]?.price;
-            if (!px) continue;
-            let trigger = o.status === "triggered";
-            if ((o.type === "stop" || o.type === "stop_limit") && !trigger) {
-              const hit = o.side === "buy" ? px >= o.stopPrice! : px <= o.stopPrice!;
-              if (!hit) continue;
-              trigger = true;
-              set((s) => ({ orders: s.orders.map((x) => (x.id === o.id ? { ...x, status: "triggered", events: [...x.events, { status: "triggered", ts: Date.now() }] } : x)) }));
-              if (o.type === "stop") {
-                const r = executeFill(o, px);
-                if (!r.ok) set((s) => ({ orders: s.orders.map((x) => (x.id === o.id ? { ...x, status: "rejected", reason: r.error, events: [...x.events, { status: "rejected", ts: Date.now(), note: r.error }] } : x)) }));
-                continue;
-              }
-            }
-            if (o.type === "limit" || (o.type === "stop_limit" && trigger)) {
-              const fillable = o.side === "buy" ? px <= o.limitPrice! : px >= o.limitPrice!;
-              if (fillable) {
-                const r = executeFill(o, o.limitPrice!);
-                if (!r.ok) set((s) => ({ orders: s.orders.map((x) => (x.id === o.id ? { ...x, status: "rejected", reason: r.error, events: [...x.events, { status: "rejected", ts: Date.now(), note: r.error }] } : x)) }));
-              }
-            }
-          }
-          // price alerts
-          const alerts = get().alerts.filter((a) => a.active);
-          for (const a of alerts) {
-            const px = quotes[a.instrumentId]?.price;
-            if (!px) continue;
-            if ((a.condition === "above" && px >= a.price) || (a.condition === "below" && px <= a.price)) {
-              const inst = INSTRUMENT_MAP[a.instrumentId];
-              set((s) => ({
-                alerts: s.alerts.map((x) => (x.id === a.id ? { ...x, active: false } : x)),
-                notifications: [notify({ category: "alert", title: `Price alert: ${inst.symbol}`, body: `${inst.symbol} is ${a.condition} ${a.price}.`, link: `/app/markets/${encodeURIComponent(inst.id)}` }), ...s.notifications],
-              }));
-            }
-          }
-        },
-
-        deposit: (currency, amount, method, network) => {
-          if (!(amount > 0)) return { ok: false, error: "Enter an amount greater than zero." };
-          if (get().user?.kycStatus !== "verified") return { ok: false, error: "Complete verification before funding." };
-          const txId = uid("TX");
-          const tx: Transaction = {
-            id: txId, ts: Date.now(), type: "deposit", amount, currency, source: method, destination: `${currency} ${network ? "wallet" : "account"}`,
-            fee: 0, status: "processing", providerRef: uid("PRV"), network, simulated: true, checks: ["AML screening: queued"],
-          };
-          set((s) => ({ transactions: [tx, ...s.transactions] }));
-          audit("funding.deposit.initiated", `${amount} ${currency} via ${method}`);
-          setTimeout(() => {
-            const ext = network ? "ext:chain" : "ext:bank";
-            const entries = post(txId, `Deposit ${currency}`, [[ext, currency, -amount], ["user", currency, amount]]);
-            set((s) => ({
-              ledger: [...s.ledger, ...entries],
-              transactions: s.transactions.map((t) => (t.id === txId ? { ...t, status: "completed", checks: ["AML screening: clear", network ? "Chain confirmations: 12/12" : "Name match: passed"] } : t)),
-              notifications: [notify({ category: "funding", title: "Deposit received (simulated)", body: `${amount.toLocaleString()} ${currency} credited.`, link: network ? `/app/wallets/${currency}` : "/app/accounts" }), ...s.notifications],
-            }));
-          }, 3500);
-          return { ok: true, id: txId };
-        },
-
-        withdraw: (currency, amount, destination, network) => {
-          const s = get();
-          if (!(amount > 0)) return { ok: false, error: "Enter an amount greater than zero." };
-          if (!destination.trim()) return { ok: false, error: "Choose a destination." };
-          const bal = balancesOf(s.ledger);
-          const fee = network ? (currency === "BTC" ? 0.0001 : currency === "ETH" ? 0.0012 : 0) : currency === "USD" ? 15 : 0;
-          if ((bal[currency] ?? 0) < amount + fee) return { ok: false, error: `Insufficient ${currency} balance (incl. ${fee} fee).` };
-          const usd = valueUSD(currency, amount);
-          const review = usd >= REVIEW_THRESHOLD_USD;
-          const txId = uid("TX");
-          const legs: [string, string, number][] = [["user", currency, -amount], ["user:pending", currency, amount]];
-          if (fee) legs.push(["user", currency, -fee], ["fees", currency, fee]);
-          const entries = post(txId, `Withdrawal hold ${currency}`, legs);
-          const tx: Transaction = {
-            id: txId, ts: Date.now(), type: "withdrawal", amount, currency, source: `${currency} ${network ? "wallet" : "account"}`, destination,
-            fee, status: review ? "under_review" : "processing", providerRef: uid("PRV"), network, address: network ? destination : undefined,
-            simulated: true, approvals: [], checks: ["Allowlist check: passed", "Sanctions screening: clear", review ? "Dual approval required (≥ $10,000)" : "Auto-approved"],
-          };
-          set((st) => ({
-            ledger: [...st.ledger, ...entries],
-            transactions: [tx, ...st.transactions],
-            notifications: [notify({ category: "funding", title: "Withdrawal initiated", body: `${amount} ${currency} to ${destination.slice(0, 18)}… ${review ? "is under review" : "is processing"}.`, link: "/app/reports" }), ...st.notifications],
-          }));
-          audit("funding.withdrawal.initiated", `${txId} ${amount} ${currency} → ${destination}`);
-          if (!review) setTimeout(() => get().approveWithdrawal(txId, "auto", "system"), 4000);
-          return { ok: true, id: txId };
-        },
-
-        approveWithdrawal: (txId, by, role) => {
-          const tx = get().transactions.find((t) => t.id === txId);
-          if (!tx || (tx.status !== "under_review" && tx.status !== "processing")) return;
-          const approvals = [...(tx.approvals ?? [])];
-          if (role !== "system") {
-            if (approvals.some((a) => a.role === role || a.by === by)) return; // four-eyes: distinct approvers
-            approvals.push({ by, role, ts: Date.now() });
-          }
-          const done = role === "system" || approvals.length >= 2;
-          if (!done) {
-            set((s) => ({ transactions: s.transactions.map((t) => (t.id === txId ? { ...t, approvals } : t)) }));
-            audit("withdrawal.approval", `${txId} approved by ${by} (${role}) — awaiting second approver`, by);
-            return;
-          }
-          const ext = tx.network ? "ext:chain" : "ext:bank";
-          const entries = post(txId, `Withdrawal settle ${tx.currency}`, [["user:pending", tx.currency, -tx.amount], [ext, tx.currency, tx.amount]]);
-          set((s) => ({
-            ledger: [...s.ledger, ...entries],
-            transactions: s.transactions.map((t) => (t.id === txId ? { ...t, approvals, status: "completed" } : t)),
-            notifications: [notify({ category: "funding", title: "Withdrawal completed (simulated)", body: `${tx.amount} ${tx.currency} sent.`, link: "/app/reports" }), ...s.notifications],
-          }));
-          audit("withdrawal.completed", txId, by);
-        },
-
-        rejectWithdrawal: (txId, by) => {
-          const tx = get().transactions.find((t) => t.id === txId);
-          if (!tx || tx.status !== "under_review") return;
-          const legs: [string, string, number][] = [["user:pending", tx.currency, -tx.amount], ["user", tx.currency, tx.amount]];
-          if (tx.fee) legs.push(["fees", tx.currency, -tx.fee], ["user", tx.currency, tx.fee]);
-          const entries = post(txId, `Withdrawal reversal ${tx.currency}`, legs);
-          set((s) => ({
-            ledger: [...s.ledger, ...entries],
-            transactions: s.transactions.map((t) => (t.id === txId ? { ...t, status: "rejected" } : t)),
-            notifications: [notify({ category: "funding", title: "Withdrawal rejected", body: `${tx.amount} ${tx.currency} returned to your balance.`, link: "/app/reports" }), ...s.notifications],
-          }));
-          audit("withdrawal.rejected", txId, by);
-        },
-
-        convert: (from, to, amount) => {
-          if (from === to) return { ok: false, error: "Choose two different currencies." };
-          if (!(amount > 0)) return { ok: false, error: "Enter an amount greater than zero." };
-          const bal = balancesOf(get().ledger);
-          if ((bal[from] ?? 0) < amount) return { ok: false, error: `Insufficient ${from} balance.` };
-          const usd = valueUSD(from, amount);
-          const spread = 0.003;
-          const fee = amount * spread;
-          const unitUSDTo = valueUSD(to, 1);
-          if (!unitUSDTo) return { ok: false, error: "Rate unavailable." };
-          const out = (usd * (1 - spread)) / unitUSDTo;
-          const txId = uid("CV");
-          const entries = post(txId, `Convert ${from}→${to}`, [
-            ["user", from, -(amount - fee)], ["venue:fx", from, amount - fee],
-            ["user", from, -fee], ["fees", from, fee],
-            ["venue:fx", to, -out], ["user", to, out],
-          ]);
-          set((s) => ({
-            ledger: [...s.ledger, ...entries],
-            transactions: [{ id: txId, ts: Date.now(), type: "conversion", amount, currency: from, source: `${from} balance`, destination: `${out.toFixed(6)} ${to}`, fee, status: "completed", providerRef: uid("PRV"), simulated: true }, ...s.transactions],
-          }));
-          audit("fx.conversion", `${amount} ${from} → ${out} ${to}`);
-          return { ok: true, id: txId };
-        },
-
-        subscribe: (productId, amount, currency, productName) => {
-          if (!(amount > 0)) return { ok: false, error: "Enter an amount greater than zero." };
-          if (get().user?.kycStatus !== "verified") return { ok: false, error: "Complete verification first." };
-          const bal = balancesOf(get().ledger);
-          if ((bal[currency] ?? 0) < amount) return { ok: false, error: `Insufficient ${currency} balance.` };
-          const id = uid("SB");
-          const entries = post(id, `Subscribe ${productName}`, [["user", currency, -amount], [`user:invest:${productId}`, currency, amount]]);
-          set((s) => ({
-            ledger: [...s.ledger, ...entries],
-            subscriptions: [{ id, productId, amount, currency, ts: Date.now(), status: "active" }, ...s.subscriptions],
-            transactions: [{ id, ts: Date.now(), type: "subscription", amount, currency, source: `${currency} balance`, destination: productName, fee: 0, status: "completed", providerRef: uid("PRV"), simulated: true }, ...s.transactions],
-            notifications: [notify({ category: "account", title: "Subscription confirmed (simulated)", body: `${amount.toLocaleString()} ${currency} allocated to ${productName}.`, link: "/app/invest" }), ...s.notifications],
-          }));
-          audit("invest.subscribe", `${productName} ${amount} ${currency}`);
-          return { ok: true, id };
-        },
-
-        redeem: (subId) => {
-          const sub = get().subscriptions.find((x) => x.id === subId);
-          if (!sub || sub.status !== "active") return { ok: false, error: "Not redeemable." };
-          const entries = post(subId + "-R", "Redemption", [[`user:invest:${sub.productId}`, sub.currency, -sub.amount], ["user", sub.currency, sub.amount]]);
-          set((s) => ({
-            ledger: [...s.ledger, ...entries],
-            subscriptions: s.subscriptions.map((x) => (x.id === subId ? { ...x, status: "redeemed" } : x)),
-            transactions: [{ id: subId + "-R", ts: Date.now(), type: "redemption", amount: sub.amount, currency: sub.currency, source: sub.productId, destination: `${sub.currency} balance`, fee: 0, status: "completed", providerRef: uid("PRV"), simulated: true }, ...s.transactions],
-          }));
-          audit("invest.redeem", subId);
-          return { ok: true };
-        },
-
-        toggleWatch: (id) => set((s) => ({ watchlist: s.watchlist.includes(id) ? s.watchlist.filter((x) => x !== id) : [...s.watchlist, id] })),
-        addAlert: (a) => set((s) => ({ alerts: [{ ...a, id: uid("AL"), createdAt: Date.now(), active: true }, ...s.alerts] })),
-        removeAlert: (id) => set((s) => ({ alerts: s.alerts.filter((a) => a.id !== id) })),
-        markRead: (id) => set((s) => ({ notifications: s.notifications.map((n) => (!id || n.id === id ? { ...n, read: true } : n)) })),
-
-        addTicket: (subject, category, body) => {
-          const now = Date.now();
-          set((s) => ({
-            tickets: [
-              { id: uid("TK"), subject, category, status: "open", createdAt: now, messages: [{ from: "client", body, ts: now }, { from: "support", body: "Thanks for reaching out. A NEXORA support specialist will reply shortly. (Demo auto-reply)", ts: now + 1000 }] },
-              ...s.tickets,
-            ],
-          }));
-          audit("support.ticket", subject);
-        },
-        replyTicket: (id, body) =>
-          set((s) => ({ tickets: s.tickets.map((t) => (t.id === id ? { ...t, status: "in_progress", messages: [...t.messages, { from: "client", body, ts: Date.now() }] } : t)) })),
-
-        addAllowlist: (a) => {
-          const now = Date.now();
-          set((s) => ({
-            allowlist: [{ ...a, id: uid("WL"), createdAt: now, activeFrom: now + 24 * 3_600_000 }, ...s.allowlist],
-            notifications: [notify({ category: "security", title: "Withdrawal address added", body: `${a.label} (${a.network}) becomes usable after a 24h security hold.`, link: "/app/security" }), ...s.notifications],
-          }));
-          audit("security.allowlist.add", `${a.asset} ${a.network} ${a.address}`);
-        },
-        removeAllowlist: (id) => {
-          set((s) => ({ allowlist: s.allowlist.filter((a) => a.id !== id) }));
-          audit("security.allowlist.remove", id);
-        },
-        revokeSession: (id) => {
-          set((s) => ({ sessions: s.sessions.filter((x) => x.id !== id) }));
-          audit("security.session.revoke", id);
-        },
-        updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
-        log: (action, detail, actor) => audit(action, detail, actor),
-        resetDemo: () => set({ ...fresh(), settings: get().settings }),
-      };
+        set((s) => ({ allowlist: [{ ...a, id: uid("WL"), createdAt: now, activeFrom: now + 24 * 3_600_000 }, ...s.allowlist] }));
+      },
+      removeAllowlist: (id) => set((s) => ({ allowlist: s.allowlist.filter((a) => a.id !== id) })),
+      revokeSession: () => {
+        void supabase.auth.signOut({ scope: "others" });
+      },
+      updateSettings: (patch) => {
+        const next = { ...get().settings, ...patch };
+        set({ settings: next });
+        saveProfile({ settings: next });
+      },
+      log: (action, detail) => {
+        void callRpc("client_log", { _action: action, _detail: detail });
+      },
+    }),
+    {
+      name: "solventra-account-v2",
+      version: 2,
+      // Only device preferences live in the browser; account data always comes from the server.
+      partialize: (s) => ({ settings: s.settings, allowlist: s.allowlist }),
     },
-    { name: "nexora-demo-v1", version: 1 },
   ),
 );
+
+/** Wires Supabase auth to the store. Call once at app start. */
+export function initAuth() {
+  if (!isBackendConfigured) return () => {};
+  void supabase.auth.getSession().then(({ data }) => useAccount.getState().setSession(data.session));
+  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    // Defer: Supabase warns against awaiting other calls inside this callback.
+    setTimeout(() => void useAccount.getState().setSession(session), 0);
+  });
+  void useAccount.getState().loadProducts();
+  return () => data.subscription.unsubscribe();
+}
 
 export function marginUsed(positions: Record<string, Position>, exclude?: string) {
   let used = 0;

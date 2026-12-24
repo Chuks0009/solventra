@@ -13,7 +13,7 @@ const LAYERS = [
   { icon: Layout, name: "Experience layer", body: "One identity, one navigation system across trading, investing, wallets, payments and reporting.", color: "from-violet-400/80 to-violet-600/60" },
   { icon: Scale, name: "Compliance rules engine", body: "Decides products, custody and disclosures per jurisdiction, legal entity and investor type.", color: "from-fuchsia-400/70 to-violet-600/50" },
   { icon: BookCheck, name: "Double-entry ledger", body: "Immutable, idempotent accounting. Every balance is derived, never edited.", color: "from-sky-400/70 to-indigo-600/50" },
-  { icon: Plug, name: "Provider abstraction", body: "Every integration sits behind an interface, so NEXORA is never locked to one vendor.", color: "from-teal-400/70 to-sky-600/50" },
+  { icon: Plug, name: "Provider abstraction", body: "Every integration sits behind an interface, so Solventra is never locked to one vendor.", color: "from-teal-400/70 to-sky-600/50" },
   { icon: Building2, name: "Licensed partners", body: "Brokers, custodians, banks, card issuers and liquidity venues, selected per market.", color: "from-emerald-400/70 to-teal-600/50" },
 ];
 
@@ -29,9 +29,9 @@ export default function About() {
   return (
     <>
       <PageHero
-        eyebrow={<>About <span className="text-primary">NEXORA</span></>}
+        eyebrow={<>About <span className="text-primary">Solventra</span></>}
         title={<>A global financial<br /><span className="text-gradient">ecosystem.</span></>}
-        body="NEXORA brings traditional markets, digital assets, alternative investments and wealth management into one unified platform — designed to expand across jurisdictions, asset classes and providers."
+        body="Solventra brings traditional markets, digital assets, alternative investments and wealth management into one unified platform — designed to expand across jurisdictions, asset classes and providers."
         visual={
           <div className="relative">
             <Photo src="/images/earth.jpg" alt="Earth at night showing city lights" className="aspect-[4/3.4]" />
@@ -173,7 +173,7 @@ export default function About() {
       </section>
 
       <StatsBand items={[{ value: "7", label: "Asset classes" }, { value: "5", label: "Investor types" }, { value: "14", label: "Currencies" }, { value: "1", label: "Account" }]} />
-      <CtaBand title="Join the ecosystem." body="Open an account in minutes, or explore the full demo first." secondary={{ to: "/login", label: "Explore the demo" }} />
+      <CtaBand title="Join the ecosystem." body="Open an account in minutes and start investing." secondary={{ to: "/login", label: "Sign in" }} />
     </>
   );
 }

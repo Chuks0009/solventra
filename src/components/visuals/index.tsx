@@ -207,7 +207,7 @@ export function PayCard({ className, style, name = "Demo Investor", last4 = "482
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_35%,rgba(255,255,255,0.12)_45%,transparent_55%)]" />
       <div className="relative flex items-center justify-between">
         <div className="h-7 w-9 rounded-md bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 opacity-90" />
-        <span className="text-[11px] font-semibold tracking-[0.2em] opacity-80">NEXORA</span>
+        <span className="text-[11px] font-semibold tracking-[0.2em] opacity-80">SOLVENTRA</span>
       </div>
       <div className="relative mt-6 font-mono text-[15px] tracking-[0.18em]">•••• •••• •••• {last4}</div>
       <div className="relative mt-4 flex items-end justify-between text-[9px] uppercase tracking-wider opacity-70">

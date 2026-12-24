@@ -63,7 +63,7 @@ export default function Fees() {
       <PageHero
         eyebrow={<>Transparent <span className="text-primary">pricing</span></>}
         title={<>Know the cost<br /><span className="text-gradient">before you trade.</span></>}
-        body="Every order preview shows fees, spread and estimated slippage before you submit. Illustrative schedule for the demo environment."
+        body="Every order preview shows fees, spread and estimated slippage before you submit. "
       />
 
       <section className="container pb-24">
@@ -126,7 +126,7 @@ export default function Fees() {
         </div>
       </section>
 
-      <CtaBand title="Simple, visible pricing." body="Try every order type in the demo and see the full cost breakdown." secondary={{ to: "/login", label: "Explore the demo" }} />
+      <CtaBand title="Simple, visible pricing." body="See the full cost breakdown before every order." secondary={{ to: "/login", label: "Sign in" }} />
     </>
   );
 }

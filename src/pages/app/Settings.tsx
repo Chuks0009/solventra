@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { BadgeCheck, Upload, Camera, FileText, Building2, AlertTriangle, RotateCcw } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { BadgeCheck, Upload, Camera, Building2, AlertTriangle, Loader2, CheckCircle2, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, StatusBadge } from "@/components/common";
 import { Button } from "@/components/ui/button";
@@ -11,29 +12,23 @@ import { useAccount, type InvestorClass } from "@/store/account";
 import { CURRENCY_META, FIAT_CURRENCIES } from "@/data/instruments";
 import { cn } from "@/lib/utils";
 
-const KYC_STEPS = [
-  { icon: FileText, t: "Personal details", d: "Legal name, date of birth, nationality, address" },
-  { icon: Upload, t: "Identity document", d: "Passport, national ID or driver’s licence" },
-  { icon: Building2, t: "Proof of address", d: "Utility bill or bank statement < 3 months" },
-  { icon: Camera, t: "Liveness check", d: "Short selfie video to match your document" },
-  { icon: BadgeCheck, t: "Source of funds", d: "Employment, business income, savings, investments" },
-];
+const ID_TYPES = ["National ID (NIN slip or card)", "International passport", "Driver's licence", "Voter's card"];
+const FUNDS = ["Salary / employment", "Business income", "Savings", "Investments", "Inheritance / gift", "Other"];
 
 export default function Settings() {
   const user = useAccount((s) => s.user)!;
   const settings = useAccount((s) => s.settings);
   const updateUser = useAccount((s) => s.updateUser);
   const updateSettings = useAccount((s) => s.updateSettings);
-  const submitKyc = useAccount((s) => s.submitKyc);
-  const resetDemo = useAccount((s) => s.resetDemo);
-  const setKyc = useAccount((s) => s.setKyc);
-  const [form, setForm] = useState({ name: user.name, phone: user.phone ?? "", country: user.country });
-  const [docs, setDocs] = useState<boolean[]>(KYC_STEPS.map((_, i) => i === 0));
+  const logout = useAccount((s) => s.logout);
+  const [params] = useSearchParams();
+  const [form, setForm] = useState({ name: user.name, phone: user.phone ?? "", country: user.country, address: user.address ?? "" });
+  const [saving, setSaving] = useState(false);
 
   return (
     <div>
       <PageHeader title="Settings" crumbs={[{ label: "Settings" }]} description="Profile, verification, investor classification and preferences." />
-      <Tabs defaultValue="profile">
+      <Tabs defaultValue={params.get("tab") ?? "profile"}>
         <TabsList className="mb-4 h-auto flex-wrap justify-start gap-1 bg-surface p-1">
           {["profile", "verification", "investor", "preferences", "privacy"].map((t) => (
             <TabsTrigger key={t} value={t} className="capitalize data-[state=active]:bg-surface-3">{t === "investor" ? "Investor profile" : t}</TabsTrigger>
@@ -51,41 +46,22 @@ export default function Settings() {
               <Field label="Email"><Input value={user.email} disabled /></Field>
               <Field label="Phone"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+234…" /></Field>
               <Field label="Country of residence / tax residency"><Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} /></Field>
+              <div className="sm:col-span-2"><Field label="Residential address"><Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field></div>
             </div>
-            <Button onClick={() => { if (form.name.trim().length < 3) return toast.error("Enter your full legal name"); updateUser(form); toast.success("Profile updated"); }}>Save changes</Button>
+            {user.kycStatus === "verified" && <p className="text-xs text-muted-foreground">Your name is verified. To change it, contact support.</p>}
+            <Button disabled={saving} onClick={async () => {
+              if (form.name.trim().length < 3) return toast.error("Enter your full legal name");
+              setSaving(true);
+              const patch = user.kycStatus === "verified" ? { phone: form.phone, country: form.country, address: form.address } : { ...form, name: form.name.trim() };
+              const r = await updateUser(patch);
+              setSaving(false);
+              r.ok ? toast.success("Profile updated") : toast.error(r.error);
+            }}>{saving ? <Loader2 className="animate-spin" /> : null} Save changes</Button>
           </div>
         </TabsContent>
 
         <TabsContent value="verification">
-          <div className="panel max-w-3xl p-6">
-            <div className="flex items-center justify-between">
-              <div><h3 className="font-medium">Identity verification (KYC)</h3><p className="mt-1 text-sm text-muted-foreground">Required to trade, deposit and withdraw. Handled by a regulated verification provider in production.</p></div>
-              <StatusBadge status={user.kycStatus} />
-            </div>
-            <div className="mt-5 space-y-2">
-              {KYC_STEPS.map((s, i) => (
-                <div key={s.t} className="flex items-center gap-3 rounded-xl border border-border p-3">
-                  <div className={cn("grid h-10 w-10 place-items-center rounded-lg", docs[i] || user.kycStatus === "verified" ? "bg-success-soft text-success" : "bg-surface-2 text-muted-foreground")}><s.icon className="h-4 w-4" /></div>
-                  <div className="flex-1"><div className="text-[13.5px] font-medium">{s.t}</div><div className="text-xs text-muted-foreground">{s.d}</div></div>
-                  {user.kycStatus === "verified" || docs[i] ? <span className="text-xs text-success">Provided</span> : (
-                    <Button size="sm" variant="secondary" onClick={() => setDocs((d) => d.map((x, j) => (j === i ? true : x)))}>Provide (demo)</Button>
-                  )}
-                </div>
-              ))}
-            </div>
-            {user.kycStatus !== "verified" && (
-              <Button className="mt-4" disabled={!docs.every(Boolean) || user.kycStatus === "pending"} onClick={() => { submitKyc(); toast.success("Submitted for review", { description: "An admin can approve it in the Admin console (demo)." }); }}>
-                {user.kycStatus === "pending" ? "Under review" : "Submit for review"}
-              </Button>
-            )}
-            {user.kycStatus === "pending" && (
-              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface-2 p-3 text-xs">
-                <span className="text-muted-foreground">Demo: simulate the verification provider’s decision (or approve it from the Admin console).</span>
-                <Button size="sm" variant="success" className="ml-auto" onClick={() => { setKyc("verified", "verification-provider (simulated)"); toast.success("Identity verified (simulated)"); }}>Simulate approval</Button>
-              </div>
-            )}
-            <p className="mt-4 text-xs text-muted-foreground">Screening includes sanctions, politically-exposed-person and adverse-media checks, with ongoing transaction monitoring.</p>
-          </div>
+          <KycPanel />
         </TabsContent>
 
         <TabsContent value="investor">
@@ -100,13 +76,13 @@ export default function Settings() {
                 ["institutional", "Institutional", "Regulated entity or eligible counterparty"],
                 ["corporate", "Corporate client", "Business account with KYB and multi-user controls"],
               ] as [InvestorClass, string, string][]).map(([v, t, d]) => (
-                <button key={v} onClick={() => { updateUser({ classification: v }); toast.success(`Classification set to ${t} (demo — would require evidence)`); }} className={cn("rounded-xl border p-4 text-left transition-colors", user.classification === v ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
+                <button key={v} onClick={() => user.classification !== v && toast("To change your classification, open a support ticket with supporting evidence.")} className={cn("rounded-xl border p-4 text-left transition-colors", user.classification === v ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
                   <div className="text-[14px] font-medium">{t}</div>
                   <div className="mt-0.5 text-xs text-muted-foreground">{d}</div>
                 </button>
               ))}
             </div>
-            <div className="mt-4 flex gap-2 rounded-lg border border-warning/25 bg-warning-soft p-3 text-xs text-warning"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Opting up from retail means losing certain regulatory protections. In production this requires a documented review.</div>
+            <div className="mt-4 flex gap-2 rounded-lg border border-warning/25 bg-warning-soft p-3 text-xs text-warning"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Opting up from retail means losing certain regulatory protections. Changes are reviewed by our compliance team.</div>
           </div>
         </TabsContent>
 
@@ -140,9 +116,9 @@ export default function Settings() {
         <TabsContent value="privacy">
           <div className="panel max-w-2xl divide-y divide-border/60 p-2">
             <Row t="Marketing emails" d="Product news and offers"><Switch checked={settings.marketingEmails} onCheckedChange={(v) => updateSettings({ marketingEmails: v })} /></Row>
-            <Row t="Download my data" d="Export personal data held about you"><Button size="sm" variant="secondary" onClick={() => toast("Data export request logged (demo)")}>Request</Button></Row>
-            <Row t="Reset demo data" d="Clear local simulated data and sign out"><Button size="sm" variant="secondary" onClick={() => { resetDemo(); location.href = "/"; }}><RotateCcw /> Reset</Button></Row>
-            <Row t="Close account" d="Positions must be closed and balances withdrawn first"><Button size="sm" variant="destructive" onClick={() => toast("Account closure request requires zero balances (demo)")}>Request closure</Button></Row>
+            <Row t="Download my data" d="Request a copy of the personal data we hold about you"><Button size="sm" variant="secondary" asChild><a href="/app/support">Request</a></Button></Row>
+            <Row t="Close account" d="Positions must be closed and balances withdrawn first"><Button size="sm" variant="destructive" asChild><a href="/app/support">Request closure</a></Button></Row>
+            <Row t="Sign out" d="Sign out of Solventra on this device"><Button size="sm" variant="secondary" onClick={() => void logout().then(() => location.assign("/"))}>Sign out</Button></Row>
           </div>
         </TabsContent>
       </Tabs>
@@ -160,5 +136,83 @@ function Row({ t, d, children }: { t: string; d: string; children: React.ReactNo
       <div className="flex-1"><div className="text-[14px] font-medium">{t}</div><div className="text-xs text-muted-foreground">{d}</div></div>
       {children}
     </div>
+  );
+}
+
+function KycPanel() {
+  const user = useAccount((s) => s.user)!;
+  const submitKyc = useAccount((s) => s.submitKyc);
+  const [idType, setIdType] = useState(ID_TYPES[0]);
+  const [idNumber, setIdNumber] = useState("");
+  const [funds, setFunds] = useState(FUNDS[0]);
+  const [doc, setDoc] = useState<File | undefined>();
+  const [selfie, setSelfie] = useState<File | undefined>();
+  const [addr, setAddr] = useState<File | undefined>();
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    if (idNumber.trim().length < 4) return toast.error("Enter your ID number");
+    if (!doc) return toast.error("Upload a photo or scan of your ID document");
+    setBusy(true);
+    const r = await submitKyc({ idType, idNumber: idNumber.trim(), document: doc, selfie, addressProof: addr, details: { source_of_funds: funds } });
+    setBusy(false);
+    r.ok ? toast.success("Submitted for review", { description: "We usually review documents within one business day." }) : toast.error(r.error);
+  };
+
+  return (
+    <div className="panel max-w-3xl p-6">
+      <div className="flex items-center justify-between gap-3">
+        <div><h3 className="font-medium">Identity verification (KYC)</h3><p className="mt-1 text-sm text-muted-foreground">Required before you can withdraw. Your documents are stored privately and only our compliance team can see them.</p></div>
+        <StatusBadge status={user.kycStatus} />
+      </div>
+
+      {user.kycStatus === "verified" && (
+        <div className="mt-5 flex items-center gap-3 rounded-xl border border-success/30 bg-success-soft p-4 text-sm text-success"><CheckCircle2 className="h-5 w-5" /> Your identity is verified. Withdrawals are enabled.</div>
+      )}
+      {user.kycStatus === "pending" && (
+        <div className="mt-5 flex items-center gap-3 rounded-xl border border-primary/30 bg-primary-soft p-4 text-sm text-primary"><Clock className="h-5 w-5" /> Your documents are under review. We will notify you when it is done.</div>
+      )}
+      {(user.kycStatus === "unverified" || user.kycStatus === "rejected") && (
+        <div className="mt-5 space-y-4">
+          {user.kycStatus === "rejected" && (
+            <div className="flex gap-2 rounded-lg border border-danger/30 bg-danger-soft p-3 text-sm text-danger"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {user.kycNote || "We could not verify your documents. Please submit them again."}</div>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="ID type">
+              <Select value={idType} onValueChange={setIdType}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{ID_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+              </Select>
+            </Field>
+            <Field label="ID number"><Input value={idNumber} onChange={(e) => setIdNumber(e.target.value)} placeholder="As shown on the document" /></Field>
+            <Field label="Source of funds">
+              <Select value={funds} onValueChange={setFunds}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{FUNDS.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+              </Select>
+            </Field>
+          </div>
+          <FileRow icon={Upload} title="Identity document" desc="Clear photo or scan of the front (and back, for cards). JPG, PNG or PDF, up to 10 MB." required file={doc} onFile={setDoc} />
+          <FileRow icon={Camera} title="Selfie holding your ID" desc="Helps us confirm the document belongs to you." file={selfie} onFile={setSelfie} />
+          <FileRow icon={Building2} title="Proof of address" desc="Utility bill or bank statement from the last 3 months." file={addr} onFile={setAddr} />
+          <Button disabled={busy} onClick={() => void submit()}>{busy ? <Loader2 className="animate-spin" /> : <BadgeCheck />} Submit for review</Button>
+        </div>
+      )}
+      <p className="mt-4 text-xs text-muted-foreground">We screen against sanctions and politically-exposed-person lists and monitor transactions for fraud.</p>
+    </div>
+  );
+}
+
+function FileRow({ icon: Icon, title, desc, required, file, onFile }: { icon: typeof Upload; title: string; desc: string; required?: boolean; file?: File; onFile: (f?: File) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border p-3 hover:bg-surface-2">
+      <div className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-lg", file ? "bg-success-soft text-success" : "bg-surface-2 text-muted-foreground")}><Icon className="h-4 w-4" /></div>
+      <div className="min-w-0 flex-1">
+        <div className="text-[13.5px] font-medium">{title}{required ? "" : <span className="font-normal text-muted-foreground"> (optional)</span>}</div>
+        <div className="truncate text-xs text-muted-foreground">{file ? file.name : desc}</div>
+      </div>
+      <span className="text-xs text-primary">{file ? "Change" : "Upload"}</span>
+      <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} />
+    </label>
   );
 }

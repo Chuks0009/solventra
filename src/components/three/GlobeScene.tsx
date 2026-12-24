@@ -4,7 +4,7 @@ import { Float, QuadraticBezierLine, Sparkles, Stars } from "@react-three/drei";
 import * as THREE from "three";
 
 /* ─────────────────────────────────────────────────────────────
-   NEXORA hero scene: a dotted globe with an atmosphere glow,
+   Solventra hero scene: a dotted globe with an atmosphere glow,
    trade-route arcs, orbit rings with satellites, and floating
    asset coins. Pure procedural geometry — no external assets.
    ───────────────────────────────────────────────────────────── */

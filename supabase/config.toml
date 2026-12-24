@@ -1,0 +1,4 @@
+# Paystack calls the webhook without a Supabase token; its HMAC signature
+# is checked inside the function instead.
+[functions.paystack-webhook]
+verify_jwt = false

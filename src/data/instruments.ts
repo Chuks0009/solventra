@@ -49,7 +49,7 @@ const c = (
   quote: "USD",
   price,
   vol,
-  exchange: "NEXORA Crypto (Demo)",
+  exchange: "Solventra Crypto (Demo)",
   region: "Global",
   category,
   decimals: price < 1 ? 4 : 2,

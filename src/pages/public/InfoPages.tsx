@@ -21,6 +21,7 @@ import Institutional from "./info/Institutional";
 import SecurityPage from "./info/SecurityPage";
 import Fees from "./info/Fees";
 import Disclosures from "./info/Disclosures";
+import { SUPPORT_EMAIL } from "@/config";
 
 const PAGES: Record<string, () => JSX.Element> = {
   "/about": About,
@@ -106,7 +107,7 @@ export function Contact() {
   const time = (tz: string) => new Date().toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
   return (
     <>
-      <PageHero eyebrow={<>Get in <span className="text-primary">touch</span></>} title="Talk to us." body="Questions about NEXORA, partnerships or institutional services." />
+      <PageHero eyebrow={<>Get in <span className="text-primary">touch</span></>} title="Talk to us." body="Questions about Solventra, partnerships or institutional services." />
       <section className="container max-w-6xl">
         <motion.div {...fadeUp}><WorldMap pins={OFFICES} arcs /></motion.div>
         <div className="mt-10 grid gap-8 border-y border-border/60 py-8 sm:grid-cols-3">
@@ -123,7 +124,7 @@ export function Contact() {
           <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">Let's start a conversation.</h2>
           <p className="mt-4 text-muted-foreground">Tell us what you're building or investing in. Our team typically replies within one business day.</p>
           <div className="mt-10 space-y-6">
-            {[[Mail, "Email", "hello@nexora.example"], [Phone, "Phone", "+234 (0) 000 000 0000"]].map(([I, k, v]) => {
+            {[[Mail, "Email", SUPPORT_EMAIL]].map(([I, k, v]) => {
               const Icon = I as typeof Mail;
               return (
                 <div key={k as string} className="group flex items-center gap-4 border-b border-border/60 pb-5">
@@ -134,12 +135,19 @@ export function Contact() {
               );
             })}
           </div>
-          <p className="mt-6 text-[11px] text-muted-foreground">Demo contact details. Messages are not delivered.</p>
+          <p className="mt-6 text-[11px] text-muted-foreground">Existing customers get the fastest help from live chat or Support in the app.</p>
         </div>
-        <form className="space-y-4 rounded-[28px] border border-border bg-gradient-to-b from-surface/80 to-background p-8" onSubmit={(e) => { e.preventDefault(); setSent(true); toast.success("Message sent (demo)"); }}>
-          <div className="grid gap-4 sm:grid-cols-2"><Input required placeholder="Name" /><Input required type="email" placeholder="Email" /></div>
-          <Input placeholder="Company (optional)" />
-          <Textarea required rows={6} placeholder="How can we help?" />
+        <form className="space-y-4 rounded-[28px] border border-border bg-gradient-to-b from-surface/80 to-background p-8" onSubmit={(e) => {
+          e.preventDefault();
+          const d = new FormData(e.currentTarget);
+          const body = `${d.get("message")}\n\n${d.get("name")} <${d.get("email")}>${d.get("company") ? ` · ${d.get("company")}` : ""}`;
+          window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Enquiry from " + String(d.get("name")))}&body=${encodeURIComponent(body)}`;
+          setSent(true);
+          toast.success("Opening your email app", { description: "Send the message from there and we will reply within one business day." });
+        }}>
+          <div className="grid gap-4 sm:grid-cols-2"><Input required name="name" placeholder="Name" /><Input required name="email" type="email" placeholder="Email" /></div>
+          <Input name="company" placeholder="Company (optional)" />
+          <Textarea required name="message" rows={6} placeholder="How can we help?" />
           <Button size="lg" className="w-full" disabled={sent}>{sent ? "Sent" : "Send message"}</Button>
         </form>
       </section>

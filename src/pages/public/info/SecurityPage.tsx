@@ -170,7 +170,7 @@ export default function SecurityPage() {
         <motion.p {...fadeUp} className="mt-4 text-center text-[11px] text-muted-foreground">Describes the target production design. This demo does not hold real assets.</motion.p>
       </section>
 
-      <CtaBand title="Security you can see." body="Turn on passkeys, allowlists and session controls in your demo account." secondary={{ to: "/login", label: "Explore the demo" }} />
+      <CtaBand title="Security you can see." body="Manage your password and sessions from your Security centre." secondary={{ to: "/login", label: "Sign in" }} />
     </>
   );
 }

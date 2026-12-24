@@ -68,7 +68,7 @@ export default function Portfolio() {
     const blob = new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `nexora-holdings-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `solventra-holdings-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
   };
 
@@ -78,11 +78,11 @@ export default function Portfolio() {
         title="Portfolio"
         crumbs={[{ label: "Portfolio" }]}
         description="Consolidated valuation, performance and risk across every asset class you hold."
-        actions={<><SimBadge label="Simulated valuations" /><Button variant="secondary" size="sm" onClick={exportCsv}><Download /> Export CSV</Button></>}
+        actions={<><Button variant="secondary" size="sm" onClick={exportCsv}><Download /> Export CSV</Button></>}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <Stat label="Total valuation" value={fmtMoney(p.totalUSD, "USD")} sub={<span>Priced {new Date().toLocaleTimeString("en-GB")} · demo feed</span>} className="xl:col-span-1" />
+        <Stat label="Total valuation" value={fmtMoney(p.totalUSD, "USD")} sub={<span>Priced {new Date().toLocaleTimeString("en-GB")} · live prices</span>} className="xl:col-span-1" />
         <Stat label="Invested capital" value={fmtMoney(p.costUSD, "USD")} sub={`${p.holdings.length} positions`} />
         <Stat label="Unrealised P&L" value={<span className={p.unrealizedUSD >= 0 ? "text-success" : "text-danger"}>{fmtMoney(p.unrealizedUSD, "USD")}</span>} sub={fmtPct(p.unrealizedUSD / (p.costUSD || 1))} />
         <Stat label="Realised P&L" value={<span className={p.realizedUSD >= 0 ? "text-success" : "text-danger"}>{fmtMoney(p.realizedUSD, "USD")}</span>} sub="All-time" />
@@ -164,7 +164,7 @@ export default function Portfolio() {
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">Correlations are computed on simulated return series for illustration.</p>
+          <p className="mt-2 text-[11px] text-muted-foreground">Correlations are illustrative and estimated from typical asset volatility.</p>
         </div>
       </div>
 

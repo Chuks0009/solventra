@@ -1,15 +1,20 @@
-import { lazy, Suspense } from "react";
-import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import AppLayout, { useMarketEngine, useThemeSync } from "@/components/layout/AppLayout";
 import PublicLayout from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/button";
+import { initAuth } from "@/store/account";
+import { SmartsuppChat } from "@/components/support/SmartsuppChat";
 
 const Home = lazy(() => import("@/pages/public/Home"));
 const Login = lazy(() => import("@/pages/public/Auth").then((m) => ({ default: m.Login })));
 const Register = lazy(() => import("@/pages/public/Auth").then((m) => ({ default: m.Register })));
+const ForgotPassword = lazy(() => import("@/pages/public/Auth").then((m) => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import("@/pages/public/Auth").then((m) => ({ default: m.ResetPassword })));
+const InvestCategoryPage = lazy(() => import("@/pages/public/InvestCategory"));
 const InfoPage = lazy(() => import("@/pages/public/InfoPages").then((m) => ({ default: m.InfoPage })));
 const PublicMarkets = lazy(() => import("@/pages/public/InfoPages").then((m) => ({ default: m.PublicMarkets })));
 const Contact = lazy(() => import("@/pages/public/InfoPages").then((m) => ({ default: m.Contact })));
@@ -24,7 +29,6 @@ const Portfolio = lazy(() => import("@/pages/app/Portfolio"));
 const Wallets = lazy(() => import("@/pages/app/Wallets"));
 const WalletDetail = lazy(() => import("@/pages/app/Wallets").then((m) => ({ default: m.WalletDetail })));
 const Accounts = lazy(() => import("@/pages/app/Accounts"));
-const Earn = lazy(() => import("@/pages/app/Earn"));
 const Research = lazy(() => import("@/pages/app/Research"));
 const Reports = lazy(() => import("@/pages/app/Reports"));
 const Notifications = lazy(() => import("@/pages/app/Notifications"));
@@ -40,6 +44,7 @@ const AdminTransactions = lazy(() => import("@/pages/admin/Admin").then((m) => (
 const AdminLedger = lazy(() => import("@/pages/admin/Admin").then((m) => ({ default: m.AdminLedger })));
 const AdminProducts = lazy(() => import("@/pages/admin/Admin").then((m) => ({ default: m.AdminProducts })));
 const AdminAudit = lazy(() => import("@/pages/admin/Admin").then((m) => ({ default: m.AdminAudit })));
+const AdminSupport = lazy(() => import("@/pages/admin/Admin").then((m) => ({ default: m.AdminSupport })));
 
 const queryClient = new QueryClient();
 
@@ -66,6 +71,7 @@ function NotFound() {
 function Engine() {
   useThemeSync();
   useMarketEngine();
+  useEffect(() => initAuth(), []);
   return null;
 }
 
@@ -77,6 +83,7 @@ export default function App() {
       <TooltipProvider>
         <BrowserRouter>
           <Engine />
+          <SmartsuppChat />
           <Suspense fallback={<Loader />}>
             <Routes>
               <Route element={<PublicLayout />}>
@@ -84,9 +91,13 @@ export default function App() {
                 <Route path="/markets" element={<PublicMarkets />} />
                 <Route path="/contact" element={<Contact />} />
                 {INFO.map((p) => <Route key={p} path={p} element={<InfoPage />} />)}
+                <Route path="/invest" element={<InvestCategoryPage />} />
+                <Route path="/invest/:category" element={<InvestCategoryPage />} />
               </Route>
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
 
               <Route path="/app" element={<AppLayout />}>
                 <Route index element={<Overview />} />
@@ -99,7 +110,7 @@ export default function App() {
                 <Route path="wallets" element={<Wallets />} />
                 <Route path="wallets/:asset" element={<WalletDetail />} />
                 <Route path="accounts" element={<Accounts />} />
-                <Route path="earn" element={<Earn />} />
+                <Route path="earn" element={<Navigate to="/app/invest" replace />} />
                 <Route path="research" element={<Research />} />
                 <Route path="reports" element={<Reports />} />
                 <Route path="notifications" element={<Notifications />} />
@@ -116,6 +127,7 @@ export default function App() {
                 <Route path="ledger" element={<AdminLedger />} />
                 <Route path="products" element={<AdminProducts />} />
                 <Route path="audit" element={<AdminAudit />} />
+                <Route path="support" element={<AdminSupport />} />
               </Route>
               <Route path="*" element={<NotFound />} />
             </Routes>

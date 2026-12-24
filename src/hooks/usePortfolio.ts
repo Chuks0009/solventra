@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useAccount, balancesOf, isMarginProduct, multiplierOf, marginUsed, type Position } from "@/store/account";
+import { useAccount, balancesOf, holdingValue, isMarginProduct, multiplierOf, marginUsed, type Position } from "@/store/account";
 import { useMarket, changePct } from "@/store/market";
 import { INSTRUMENT_MAP, FX_TO_USD, toUSD, type Instrument, type AssetClass } from "@/data/instruments";
 
@@ -27,6 +27,8 @@ export interface MarginHolding {
 export function usePortfolio() {
   const ledger = useAccount((s) => s.ledger);
   const positions = useAccount((s) => s.positions);
+  const investments = useAccount((s) => s.holdings);
+  const products = useAccount((s) => s.products);
   const quotes = useMarket((s) => s.quotes);
 
   return useMemo(() => {
@@ -66,7 +68,9 @@ export function usePortfolio() {
     const marginUsedUSD = marginUsed(positions);
 
     let investedProductsUSD = 0;
-    for (const e of ledger) if (e.account.startsWith("user:invest:")) investedProductsUSD += toUSD(e.amount, e.asset);
+    // Investment products at current value (live gold price, accrued interest, published NAV).
+    const productMap = Object.fromEntries(products.map((p) => [p.id, p]));
+    for (const h of investments) if (h.status === "active") investedProductsUSD += toUSD(holdingValue(h, productMap[h.productId]), h.currency);
 
     const holdingsUSD = holdings.reduce((a, h) => a + h.valueUSD, 0);
     const cashUSD = cash.reduce((a, c) => a + c.usd, 0);
@@ -112,5 +116,5 @@ export function usePortfolio() {
       byCurrency,
       availableUSD: (bal.USD ?? 0) - marginUsedUSD,
     };
-  }, [ledger, positions, quotes]);
+  }, [ledger, positions, quotes, investments, products]);
 }

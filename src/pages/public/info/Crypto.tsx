@@ -62,7 +62,7 @@ function DepositMock() {
         </div>
         <div className="mt-5 text-xs text-muted-foreground">Your Solana deposit address</div>
         <div className="mt-2 flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-3 font-mono text-[12px]">
-          <span className="truncate">DEMO7xQ…k9Lp2vNexoraDemoAddr</span><Copy className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">DEMO7xQ…k9Lp2vSolventraDemoAddr</span><Copy className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         </div>
         <div className="mt-4 flex gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-[12px] text-warning">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Only send USDC on Solana. Other assets or networks may be lost. Demo address — do not send real funds.
@@ -200,7 +200,7 @@ export default function Crypto() {
         visual={<DepthChart />}
       />
 
-      <CtaBand title="Trade crypto with clarity." body="Every fee, network and risk shown before you confirm." secondary={{ to: "/login", label: "Explore the demo" }} />
+      <CtaBand title="Trade crypto with clarity." body="Every fee, network and risk shown before you confirm." secondary={{ to: "/login", label: "Sign in" }} />
     </>
   );
 }
