@@ -7,7 +7,7 @@ type SmartsuppFn = ((...args: unknown[]) => void) & { _?: unknown[] };
 declare global {
   interface Window {
     smartsupp?: SmartsuppFn;
-    _smartsupp?: { key?: string };
+    _smartsupp?: { key?: string; offsetY?: number };
   }
 }
 
@@ -18,6 +18,8 @@ function load(key: string) {
   loaded = true;
   window._smartsupp = window._smartsupp || {};
   window._smartsupp.key = key;
+  // On phones and tablets the app has a bottom tab bar; lift the chat button above it.
+  if (window.innerWidth < 1024) window._smartsupp.offsetY = 84;
   if (!window.smartsupp) {
     const o: SmartsuppFn = (...args: unknown[]) => {
       o._!.push(args);

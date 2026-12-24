@@ -27,6 +27,49 @@ function Badge({ n }: { n: number }) {
   return <span className="num ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[10.5px] font-semibold text-white">{n > 9 ? "9+" : n}</span>;
 }
 
+/** Phone/tablet tab bar: the first six sidebar items (Overview … Wallets). */
+const TAB_ITEMS = NAV.slice(0, 6);
+const TAB_MATCH: Record<string, string[]> = {
+  "/app/markets": ["/app/markets"],
+  "/app/trade": ["/app/trade", "/app/options"],
+};
+
+function BottomTabBar() {
+  const { pathname } = useLocation();
+  const badges = useBadges();
+  const isActive = (to: string) => (to === "/app" ? pathname === "/app" || pathname === "/app/" : (TAB_MATCH[to] ?? [to]).some((p) => pathname.startsWith(p)));
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-background/95 backdrop-blur-xl lg:hidden"
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      <ul className="mx-auto grid max-w-xl grid-cols-6">
+        {TAB_ITEMS.map((item) => {
+          const active = isActive(item.to);
+          const Icon = item.icon!;
+          const n = item.badge ? badges[item.badge] : 0;
+          return (
+            <li key={item.to}>
+              <Link
+                to={item.to}
+                aria-current={active ? "page" : undefined}
+                className={cn("relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors", active ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
+              >
+                <span className={cn("grid h-8 w-8 place-items-center rounded-lg transition-colors", active ? "bg-foreground text-background" : "bg-surface-2")}>
+                  <Icon className="h-[17px] w-[17px]" strokeWidth={active ? 2.2 : 1.8} />
+                </span>
+                {item.label}
+                {n > 0 && <span className="num absolute right-[calc(50%-22px)] top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[9.5px] font-semibold text-white">{n > 9 ? "9+" : n}</span>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
 function NavEntry({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
   const loc = useLocation();
   const badges = useBadges();
@@ -284,7 +327,7 @@ export default function AppLayout() {
               <Button size="sm" className="ml-auto" onClick={() => nav("/app/settings?tab=verification")}>{user.kycStatus === "pending" ? "View status" : "Verify now"}</Button>
             </div>
           )}
-          <main className="px-4 pb-16 pt-6 md:px-8">
+          <main className="px-4 pb-28 pt-6 md:px-8 lg:pb-16">
             <AnimatePresence mode="wait">
               <motion.div key={loc.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}>
                 <Suspense fallback={<div className="grid min-h-[50vh] place-items-center"><div className="h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>}>
@@ -295,6 +338,7 @@ export default function AppLayout() {
           </main>
         </div>
       </div>
+      <BottomTabBar />
       <CommandSearch />
       <TicketDialog />
       <FundingDialog />
