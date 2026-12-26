@@ -2,8 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
-  ArrowLeft, ArrowLeftRight, Boxes, Eye, EyeOff, KeyRound, LayoutDashboard, LifeBuoy, Loader2, Lock, Mail, Moon,
-  Scale, ScrollText, ShieldCheck, Sun, Users, Wallet,
+  ArrowLeft, ArrowLeftRight, Eye, EyeOff, KeyRound, Loader2, Lock, Mail, Moon, Scale, ShieldCheck, Sun, Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "@/components/common";
@@ -13,60 +12,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { authErrorMessage, callRpc } from "@/lib/backend";
 import { useAccount } from "@/store/account";
 
-/** Sections unlocked after sign-in, shown locked in the sidebar like the user dashboard's navigation. */
-const SECTIONS = [
-  { label: "Dashboard", icon: LayoutDashboard },
-  { label: "Customers", icon: Users },
-  { label: "KYC review", icon: ShieldCheck },
-  { label: "Deposits & withdrawals", icon: ArrowLeftRight },
-  { label: "Deposit wallets", icon: Wallet },
-  { label: "Ledger & reconciliation", icon: Scale },
-  { label: "Investment products", icon: Boxes },
-  { label: "Support tickets", icon: LifeBuoy },
-  { label: "Audit log", icon: ScrollText },
-];
-
 const DUTIES = [
   { icon: Wallet, title: "Approve deposits", body: "Credit balances only after the coins arrive." },
   { icon: ArrowLeftRight, title: "Pay withdrawals", body: "Send payouts and mark them paid." },
   { icon: ShieldCheck, title: "Verify customers", body: "Review identity documents." },
   { icon: Scale, title: "Reconcile the ledger", body: "Every posting nets to zero." },
 ];
-
-function Sidebar() {
-  return (
-    <div className="flex h-full flex-col">
-      <div className="px-5 pb-5 pt-6"><Logo /></div>
-      <div className="px-4">
-        <div className="flex h-11 items-center gap-2.5 rounded-xl bg-surface-2 px-3.5 text-[13.5px] text-muted-foreground">
-          <Lock className="h-4 w-4" /> Admin console
-          <span className="ml-auto rounded bg-danger-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-danger">Staff</span>
-        </div>
-      </div>
-      <nav className="mt-5 flex-1 space-y-0.5 overflow-y-auto px-3 pb-4" aria-label="Admin sections (locked)">
-        {SECTIONS.map((s, i) => (
-          <div
-            key={s.label}
-            className={
-              i === 0
-                ? "flex items-center gap-3 rounded-lg bg-sidebar-accent px-3 py-2 text-[13.5px] text-foreground shadow-[inset_0_1px_0_hsl(0_0%_100%/0.04)]"
-                : "flex items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] text-sidebar-foreground/60"
-            }
-          >
-            <s.icon className="h-[18px] w-[18px] shrink-0 opacity-90" strokeWidth={1.7} />
-            {s.label}
-            <Lock className="ml-auto h-3.5 w-3.5 opacity-50" />
-          </div>
-        ))}
-      </nav>
-      <div className="border-t border-border/60 px-3 py-3">
-        <Link to="/" className="flex items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-foreground">
-          <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.7} /> Back to Solventra
-        </Link>
-      </div>
-    </div>
-  );
-}
 
 /** Admin console sign-in, laid out like the user dashboard. Access is still decided server-side by `is_admin()`. */
 export function AdminLogin() {
@@ -105,14 +56,13 @@ export function AdminLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-sidebar">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[260px] lg:block"><Sidebar /></aside>
-
-      <div className="lg:pl-[260px]">
-        <div className="min-h-screen bg-background lg:mt-3 lg:min-h-[calc(100vh-12px)] lg:rounded-tl-[28px] lg:border-l lg:border-t lg:border-border/70">
-          <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border/50 bg-background/80 px-4 backdrop-blur-xl md:px-8 lg:rounded-tl-[28px]">
-            <div className="lg:hidden"><Logo compact /></div>
-            <div className="hidden items-center gap-2 text-sm text-muted-foreground lg:flex">
+    <div className="min-h-screen bg-background">
+      <div>
+        <div>
+          <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border/50 bg-background/80 px-4 backdrop-blur-xl md:px-8">
+            <Logo />
+            <span className="hidden h-5 w-px bg-border sm:block" />
+            <div className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex">
               <ShieldCheck className="h-4 w-4 text-primary" /> Admin console
             </div>
             <div className="ml-auto flex items-center gap-1.5">
@@ -122,7 +72,7 @@ export function AdminLogin() {
               <Button variant="ghost" size="icon" onClick={() => updateSettings({ theme: theme === "dark" ? "light" : "dark" })} aria-label="Toggle theme">
                 {theme === "dark" ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
               </Button>
-              <Button variant="ghost" size="sm" asChild className="lg:hidden"><Link to="/"><ArrowLeft /> Home</Link></Button>
+              <Button variant="ghost" size="sm" asChild><Link to="/"><ArrowLeft /> Home</Link></Button>
             </div>
           </header>
 
