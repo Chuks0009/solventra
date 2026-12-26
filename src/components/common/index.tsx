@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
 import { ArrowDown, ArrowUp, ChevronRight, FlaskConical, Home, Radio } from "lucide-react";
@@ -9,17 +9,19 @@ import { CURRENCY_META } from "@/data/instruments";
 
 /* ── Logo ───────────────────────────────────────────── */
 export function Logo({ className, compact }: { className?: string; compact?: boolean }) {
+  // Unique per instance: a shared id breaks the gradient when the first copy is hidden (display: none).
+  const gid = `nx-g-${useId().replace(/:/g, "")}`;
   return (
     <Link to="/" className={cn("flex items-center gap-2.5 select-none", className)} aria-label="Solventra home">
       <svg viewBox="0 0 32 32" className="h-8 w-8 shrink-0" aria-hidden>
         <defs>
-          <linearGradient id="nx-g" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="hsl(258 92% 72%)" />
             <stop offset="1" stopColor="hsl(155 68% 58%)" />
           </linearGradient>
         </defs>
         <rect x="1" y="1" width="30" height="30" rx="9" fill="hsl(var(--surface-2))" stroke="hsl(var(--border))" />
-        <path d="M21 11.2c-.9-1.4-2.6-2.2-4.8-2.2-2.9 0-4.9 1.5-4.9 3.6 0 5 10.4 2.6 10.4 7.6 0 2.2-2.1 3.8-5.3 3.8-2.4 0-4.4-.9-5.5-2.5" fill="none" stroke="url(#nx-g)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M21 11.2c-.9-1.4-2.6-2.2-4.8-2.2-2.9 0-4.9 1.5-4.9 3.6 0 5 10.4 2.6 10.4 7.6 0 2.2-2.1 3.8-5.3 3.8-2.4 0-4.4-.9-5.5-2.5" fill="none" stroke={`url(#${gid})`} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       {!compact && <span className="font-display text-[19px] font-semibold tracking-[0.14em]">SOLVENTRA</span>}
     </Link>
