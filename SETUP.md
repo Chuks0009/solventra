@@ -7,10 +7,15 @@ steps connect it to your accounts. Do them in order.
 
 1. Open the project in Lovable and turn on **Cloud**. Lovable then provides
    `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the app.
-2. Apply the database migration. In the Lovable chat, ask:
-   *"Run the SQL migration in `supabase/migrations/20261217120000_solventra_core.sql`."*
-   It creates the tables, security rules, money functions, the private
-   `kyc-documents` storage bucket and the investment catalogue.
+2. Apply the two database migrations, in this order:
+   1. `supabase/migrations/20261217110000_solventra_reset_previous_app.sql`
+      removes the previous app's tables, functions, sign-up trigger, storage
+      policies and scheduled jobs. It deletes that app's data (sign-in
+      accounts, storage files and buckets are kept). On an empty project it
+      does nothing.
+   2. `supabase/migrations/20261217120000_solventra_core.sql` creates the
+      tables, security rules, money functions, the private `kyc-documents`
+      storage bucket and the investment catalogue.
 3. Lovable deploys the edge functions in `supabase/functions/` (`trade`,
    `invest`, `paystack`, `paystack-webhook`) automatically. `paystack-webhook`
    must have JWT verification **off**; `supabase/config.toml` sets this.
