@@ -14,9 +14,9 @@ import { openLiveChat, liveChatAvailable } from "@/components/support/SmartsuppC
 import { SUPPORT_EMAIL } from "@/config";
 
 const FAQ = [
-  ["How do I fund my account?", "Tap Deposit and pay with card, bank transfer or USSD through Paystack. Your balance updates as soon as the payment is confirmed, usually within seconds."],
-  ["How long do withdrawals take?", "Withdrawals are reviewed by our operations team and paid to your bank account, usually within one business day. You need a verified identity to withdraw."],
-  ["How do I buy crypto or gold with naira?", "Deposit naira, then buy. The order ticket can use your naira balance automatically, converting it to dollars at the live rate with a 0.3% spread. You can also convert manually under Deposit → Convert."],
+  ["How do I fund my account?", "Tap Deposit, choose a coin and network, enter the dollar amount and send the crypto to the address shown. Your deposit stays pending until our team confirms the payment, then it is credited to your US dollar balance."],
+  ["How long do withdrawals take?", "Every withdrawal is approved by our team and sent from your US dollar balance to your own crypto wallet, usually within one business day. You need a verified identity to withdraw."],
+  ["What currency is my account in?", "Every balance, price and investment on Solventra is in US dollars. Once a deposit is approved you can buy and sell crypto and gold at live prices straight away."],
   ["Can I withdraw from a fixed-term investment early?", "It depends on the product. Treasury bills and fixed deposits return your principal without interest if redeemed early. Locked products such as bonds and real estate notes can only be redeemed at maturity."],
   ["Why can’t I trade stocks, forex or futures?", "Those markets open once our brokerage partner is connected. Crypto and gold trade at live prices today."],
   ["Will Solventra ever ask for my seed phrase?", "Never. No legitimate Solventra employee or system will ask for your private keys, seed phrase or full password."],

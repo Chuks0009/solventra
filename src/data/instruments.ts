@@ -250,8 +250,6 @@ export const INSTRUMENTS: Instrument[] = [
   s("SHEL", "Shell plc", 25.6, "LSE", "UK", "Energy", "#fbce07", "GBP", { "Market cap": "£158B", "P/E": 12.6, "Dividend yield": "4.2%" }),
   s("7203", "Toyota Motor Corp.", 2780, "TSE", "Asia", "Automotive", "#eb0a1e", "JPY", { "Market cap": "¥44.2T", "P/E": 8.9, "Dividend yield": "2.8%" }),
   s("TSM", "Taiwan Semiconductor (ADR)", 204.6, "NYSE", "Asia", "Semiconductors", "#cc0000", "USD", { "Market cap": "$1.06T", "P/E": 30.2, "Dividend yield": "1.2%" }),
-  s("MTNN", "MTN Nigeria", 214.5, "NGX", "Africa", "Telecoms", "#ffcb05", "NGN", { "Market cap": "₦4.37T", "P/E": "—", "Dividend yield": "—" }),
-  s("DANGCEM", "Dangote Cement", 478.0, "NGX", "Africa", "Materials", "#c8102e", "NGN", { "Market cap": "₦8.14T", "P/E": 21.3, "Dividend yield": "6.3%" }),
   s("NPN", "Naspers Ltd.", 4120, "JSE", "Africa", "Technology", "#0057b8", "ZAR", { "Market cap": "R689B", "P/E": 14.8, "Dividend yield": "0.2%" }),
   s("BABA", "Alibaba Group (ADR)", 86.2, "NYSE", "EM", "Consumer", "#ff6a00", "USD", { "Market cap": "$207B", "P/E": 17.6, "Dividend yield": "1.1%" }),
 
@@ -280,7 +278,6 @@ export const INSTRUMENTS: Instrument[] = [
   fx("EUR", "GBP", 0.8288, "Minor"),
   fx("GBP", "JPY", 194.61, "Minor", 3),
   fx("EUR", "JPY", 161.27, "Minor", 3),
-  fx("USD", "NGN", 1548.2, "Exotic", 2),
   fx("USD", "ZAR", 18.12, "Exotic", 4),
 
   // ── Commodities & metals ─────────────────────────────────
@@ -345,7 +342,6 @@ export const FX_TO_USD: Record<string, number> = {
   USD: 1,
   EUR: 1.0512,
   GBP: 1.2684,
-  NGN: 1 / 1548.2,
   AED: 0.2723,
   CHF: 1 / 0.8921,
   CAD: 1 / 1.4213,
@@ -364,7 +360,6 @@ export const CURRENCY_META: Record<string, { name: string; flag: string; symbol:
   USD: { name: "US Dollar", flag: "🇺🇸", symbol: "$" },
   EUR: { name: "Euro", flag: "🇪🇺", symbol: "€" },
   GBP: { name: "British Pound", flag: "🇬🇧", symbol: "£" },
-  NGN: { name: "Nigerian Naira", flag: "🇳🇬", symbol: "₦" },
   AED: { name: "UAE Dirham", flag: "🇦🇪", symbol: "د.إ" },
   CHF: { name: "Swiss Franc", flag: "🇨🇭", symbol: "Fr" },
   CAD: { name: "Canadian Dollar", flag: "🇨🇦", symbol: "C$" },

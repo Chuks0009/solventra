@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 const CATEGORIES = [
   { id: "trading", label: "Trading wallet", desc: "Spot balances available for trading", icon: Repeat },
-  { id: "funding", label: "Funding wallet", desc: "Deposits & withdrawals in transit", icon: ArrowDownToLine },
+  { id: "funding", label: "Funding", desc: "Deposits and withdrawals awaiting approval", icon: ArrowDownToLine },
   { id: "earn", label: "Investments", desc: "Crypto and gold held in your investments", icon: ShieldCheck },
   { id: "custody", label: "Institutional custody", desc: "Segregated cold storage (eligible clients)", icon: Lock },
 ];
@@ -47,12 +47,11 @@ export default function Wallets() {
       <PageHeader
         title="Wallets"
         crumbs={[{ label: "Wallets" }]}
-        description="Digital-asset balances across supported blockchain networks and wallet types."
+        description="Crypto you hold, bought with your US dollar balance at live prices."
         actions={
           <>
-            <Button variant="secondary" size="sm" onClick={() => openFunding("convert", "USDC")}><Repeat /> Convert</Button>
-            <Button variant="secondary" size="sm" onClick={() => openFunding("withdraw", "BTC")}><ArrowUpFromLine /> Withdraw</Button>
-            <Button size="sm" onClick={() => openFunding("deposit", "BTC")}><ArrowDownToLine /> Deposit</Button>
+            <Button variant="secondary" size="sm" onClick={() => openFunding("withdraw")}><ArrowUpFromLine /> Withdraw</Button>
+            <Button size="sm" onClick={() => openFunding("deposit")}><ArrowDownToLine /> Deposit</Button>
           </>
         }
       />
@@ -108,8 +107,7 @@ export default function Wallets() {
                   <td className="px-3 text-xs text-muted-foreground">{i.networks?.filter((n) => !n.includes("soon")).length} network{(i.networks?.length ?? 0) > 1 ? "s" : ""}</td>
                   <td className="px-5 text-right">
                     <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                      <Button size="sm" variant="secondary" className="h-7" onClick={() => openFunding("deposit", i.symbol)}>Deposit</Button>
-                      <Button size="sm" variant="ghost" className="h-7" disabled={!h} onClick={() => openFunding("withdraw", i.symbol)}>Withdraw</Button>
+                      <Button size="sm" variant="secondary" className="h-7" onClick={() => nav(`/app/trade?symbol=${i.id}`)}>Trade</Button>
                     </div>
                   </td>
                 </tr>
@@ -166,8 +164,6 @@ export function WalletDetail() {
         actions={
           <>
             <Button variant="secondary" size="sm" onClick={() => openTicket(inst.id, "buy")}>Trade</Button>
-            <Button variant="secondary" size="sm" onClick={() => openFunding("convert", asset)}><Repeat /> Convert</Button>
-            <Button variant="secondary" size="sm" disabled={!qty} onClick={() => openFunding("withdraw", asset)}><ArrowUpFromLine /> Withdraw</Button>
             <Button size="sm" onClick={() => openFunding("deposit", asset)}><ArrowDownToLine /> Deposit</Button>
           </>
         }
@@ -186,10 +182,7 @@ export function WalletDetail() {
         </div>
         <div className="panel p-5">
           <h3 className="flex items-center gap-2 font-medium"><Network className="h-4 w-4 text-muted-foreground" /> Networks</h3>
-          <div className="mt-3 rounded-lg border border-warning/25 bg-warning-soft p-3 text-[12.5px] text-warning">
-            On-chain deposits and withdrawals are coming soon. Do not send {asset} to Solventra from an outside wallet yet.
-          </div>
-          <p className="mt-3 text-[12.5px] text-muted-foreground">Buy and sell {asset} with your naira or dollar balance at live prices. Supported networks once on-chain transfers launch: {inst.networks?.filter((n) => !n.includes("soon")).join(", ")}.</p>
+          <p className="mt-3 text-[12.5px] text-muted-foreground">Buy and sell {asset} with your US dollar balance at live prices. To add funds, use Deposit: your crypto is credited to your account in US dollars once an admin approves it. Withdrawals are paid from your dollar balance to your own wallet.</p>
           <Button className="mt-3 w-full" variant="secondary" onClick={() => nav(`/app/trade?symbol=${inst.id}`)}>Trade {asset}</Button>
         </div>
       </div>

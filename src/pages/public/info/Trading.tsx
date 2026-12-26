@@ -261,7 +261,7 @@ export default function Trading() {
       <Split
         eyebrow={<><Globe2 className="h-3 w-3" /> Forex</>}
         title="Trade the market that never sleeps."
-        body="Majors, minors and exotics including USD/NGN. Session clocks show which centres are active, with pip and position-size calculators built into every ticket."
+        body="Majors, minors and exotics including USD/JPY and EUR/GBP. Session clocks show which centres are active, with pip and position-size calculators built into every ticket."
         points={[
           { icon: Calculator, title: "Pip & size calculators" },
           { icon: Activity, title: "1:30 retail leverage cap" },

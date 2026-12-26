@@ -1,4 +1,1 @@
-# Paystack calls the webhook without a Supabase token; its HMAC signature
-# is checked inside the function instead.
-[functions.paystack-webhook]
-verify_jwt = false
+# Edge functions: trade, invest (both require a signed-in user).

@@ -5,8 +5,8 @@ interface UIState {
   ticket: { open: boolean; instrumentId: string; side: OrderSide };
   openTicket: (instrumentId: string, side?: OrderSide) => void;
   closeTicket: () => void;
-  funding: { open: boolean; mode: "deposit" | "withdraw" | "convert"; asset?: string };
-  openFunding: (mode: "deposit" | "withdraw" | "convert", asset?: string) => void;
+  funding: { open: boolean; mode: "deposit" | "withdraw"; asset?: string };
+  openFunding: (mode: "deposit" | "withdraw", asset?: string) => void;
   closeFunding: () => void;
   search: boolean;
   setSearch: (v: boolean) => void;

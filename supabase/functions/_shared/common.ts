@@ -64,12 +64,12 @@ export async function usdRates(): Promise<Record<string, number>> {
   const res = await fetch("https://open.er-api.com/v6/latest/USD");
   if (!res.ok) throw new Error("Exchange rates are unavailable. Try again shortly.");
   const body = (await res.json()) as { result: string; rates: Record<string, number> };
-  if (body.result !== "success" || !body.rates?.NGN) throw new Error("Exchange rates are unavailable. Try again shortly.");
+  if (body.result !== "success" || !body.rates?.EUR) throw new Error("Exchange rates are unavailable. Try again shortly.");
   fxCache = { at: Date.now(), rates: body.rates };
   return body.rates;
 }
 
-const FIAT = new Set(["USD", "NGN", "EUR", "GBP", "GHS", "KES", "ZAR", "AED", "CAD", "SGD", "JPY", "CHF"]);
+const FIAT = new Set(["USD", "EUR", "GBP", "GHS", "KES", "ZAR", "AED", "CAD", "SGD", "JPY", "CHF"]);
 export const isFiat = (a: string) => FIAT.has(a);
 
 /** USD value of one unit of a fiat currency or crypto asset. */

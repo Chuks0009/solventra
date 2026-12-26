@@ -1,8 +1,8 @@
 // Trading: place, cancel and match orders at server-side market prices.
-import { adminClient, corsHeaders, FX_SPREAD, gateTicker, json, requireUser, resolveInstrument, rpc, usdPerUnit, isFiat } from "../_shared/common.ts";
+import { adminClient, corsHeaders, gateTicker, json, requireUser, resolveInstrument, rpc } from "../_shared/common.ts";
 
 type Body =
-  | { action: "place"; instrument_id: string; side: "buy" | "sell"; type: "market" | "limit" | "stop" | "stop_limit"; qty: number; limit_price?: number; stop_price?: number; tif?: string; fund_from?: string }
+  | { action: "place"; instrument_id: string; side: "buy" | "sell"; type: "market" | "limit" | "stop" | "stop_limit"; qty: number; limit_price?: number; stop_price?: number; tif?: string }
   | { action: "match" };
 
 Deno.serve(async (req) => {
@@ -28,20 +28,6 @@ Deno.serve(async (req) => {
       const t = await gateTicker(inst.priceSymbol);
       if (!t) return json({ ok: false, error: "Live price unavailable. Try again in a moment." });
       execPrice = body.side === "buy" ? t.ask : t.bid;
-
-      // Optionally top up the quote currency (USD) from another balance, e.g. NGN.
-      const from = body.fund_from;
-      if (body.side === "buy" && from && from !== inst.quote && isFiat(from)) {
-        const needed = qty * execPrice * (1 + inst.feeRate) * 1.002;
-        const have = Number(await rpc(db, "_bal", { _uid: user.id, _account: "user", _asset: inst.quote })) || 0;
-        const shortfall = needed - have;
-        if (shortfall > 0) {
-          const rate = (await usdPerUnit(from)) / (await usdPerUnit(inst.quote)); // quote per 1 unit of `from`
-          const fromAmount = Math.ceil((shortfall / rate / (1 - FX_SPREAD)) * 100) / 100;
-          const conv = await rpc<{ ok: boolean; error?: string }>(db, "svc_convert", { _uid: user.id, _from: from, _to: inst.quote, _amount: fromAmount, _rate: rate, _spread: FX_SPREAD });
-          if (!conv.ok) return json({ ok: false, error: conv.error });
-        }
-      }
     }
 
     const result = await rpc(db, "svc_place_order", {

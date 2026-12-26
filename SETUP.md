@@ -7,7 +7,7 @@ steps connect it to your accounts. Do them in order.
 
 1. Open the project in Lovable and turn on **Cloud**. Lovable then provides
    `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the app.
-2. Apply the two database migrations, in this order:
+2. Apply the three database migrations, in this order:
    1. `supabase/migrations/20261217110000_solventra_reset_previous_app.sql`
       removes the previous app's tables, functions, sign-up trigger, storage
       policies and scheduled jobs. It deletes that app's data (sign-in
@@ -16,9 +16,13 @@ steps connect it to your accounts. Do them in order.
    2. `supabase/migrations/20261217120000_solventra_core.sql` creates the
       tables, security rules, money functions, the private `kyc-documents`
       storage bucket and the investment catalogue.
-3. Lovable deploys the edge functions in `supabase/functions/` (`trade`,
-   `invest`, `paystack`, `paystack-webhook`) automatically. `paystack-webhook`
-   must have JWT verification **off**; `supabase/config.toml` sets this.
+   3. `supabase/migrations/20261226120000_solventra_usd_crypto_deposits.sql`
+      switches everything to US dollars, adds admin-managed crypto deposit
+      wallets, deposits that wait for admin approval, and withdrawals to
+      crypto wallets.
+3. Lovable deploys the edge functions in `supabase/functions/` (`trade` and
+   `invest`) automatically. If the old `paystack` and `paystack-webhook`
+   functions are still deployed, delete them.
 
 ## 2. Create the admin account
 
@@ -43,14 +47,12 @@ Cloud → Users → **Auth settings**:
   credentials, or you can paste your own Google OAuth client ID and secret.
 - **Email confirmation**: recommended on.
 
-## 4. Paystack (card, bank transfer and USSD deposits)
+## 4. Deposit wallets
 
-1. Cloud → **Secrets**: add `PAYSTACK_SECRET_KEY` (use `sk_test_…` first,
-   then `sk_live_…`). Optional: `PAYSTACK_CURRENCIES=NGN` (comma-separated, and
-   only currencies your Paystack account supports).
-2. Paystack dashboard → Settings → API Keys & Webhooks → **Webhook URL**:
-   `https://<your-project-ref>.supabase.co/functions/v1/paystack-webhook`
-3. Test with a Paystack test card, then switch to live keys.
+In **/admin → Deposit wallets**, add a wallet address for each coin and
+network you accept (for example USDT on TRC20, BTC on Bitcoin). Customers
+cannot deposit until at least one wallet is switched on. Edits show on every
+customer's dashboard immediately.
 
 ## 5. Smartsupp live chat
 
@@ -68,17 +70,18 @@ then switch it on.
 
 ## How money works
 
-- Users fund in naira through Paystack. The deposit is credited only after
-  Paystack confirms it, through the return page or the webhook, whichever
-  comes first. A payment can never be credited twice.
+- Every account is in US dollars.
+- To deposit, a customer picks a coin, enters a USD amount and sends the
+  coins to your wallet address. The deposit stays **pending** until an admin
+  confirms the coins arrived and approves it in **/admin → Deposits &
+  withdrawals**. You can correct the amount before approving, or reject it.
 - Crypto and gold trade at live Gate.io prices fetched by the server, never
-  by the browser. Naira is converted to dollars at the live rate, with a 0.3%
-  spread.
-- Withdrawals hold the funds immediately. An admin pays the customer's bank
-  account, then clicks **Mark paid**; or clicks **Decline** to return the
-  funds.
-- Bank transfers received outside Paystack: open the customer in
-  **/admin → Customers** and use **Credit a bank transfer**.
+  by the browser, using the customer's USD balance.
+- Withdrawals hold the funds immediately. An admin sends the coins to the
+  customer's wallet, then clicks **Mark paid**; or clicks **Decline** to
+  return the funds.
+- A payment that did not come through a deposit request: open the customer
+  in **/admin → Customers** and use **Manual credit (USD)**.
 - Every movement is a balanced double-entry ledger posting.
   **/admin → Ledger** shows the reconciliation.
 
@@ -86,5 +89,5 @@ then switch it on.
 
 - Stocks, ETFs, forex, futures and options: prices are indicative and trading
   is closed until a broker is connected.
-- On-chain crypto deposits and withdrawals: need a custody provider.
+- Automatic on-chain deposit detection: deposits are confirmed by an admin.
 - Authenticator-app 2FA.

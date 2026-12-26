@@ -18,7 +18,7 @@ export interface ActionResult {
 }
 
 /** Calls an edge function and normalises errors into an ActionResult. */
-export async function callFunction(name: "trade" | "invest" | "paystack", body: Record<string, unknown>): Promise<ActionResult> {
+export async function callFunction(name: "trade" | "invest", body: Record<string, unknown>): Promise<ActionResult> {
   const { data, error } = await supabase.functions.invoke(name, { body });
   if (error) {
     // Non-2xx responses still carry our JSON error body.

@@ -84,7 +84,7 @@ export default function InvestCategoryPage() {
             <cat.icon className="h-8 w-8 text-primary" />
             <div className="flex-1">
               <div className="text-lg font-semibold">Trade crypto at live prices</div>
-              <p className="text-sm text-muted-foreground">Buy and sell Bitcoin, Ethereum, Solana and 25+ other coins. Fund in naira; we convert at the live rate.</p>
+              <p className="text-sm text-muted-foreground">Buy and sell Bitcoin, Ethereum, Solana and 25+ other coins. Everything is priced and settled in US dollars.</p>
             </div>
             <Button size="lg" onClick={() => (user ? nav(cat.tradeLink!) : nav("/register", { state: { from: cat.tradeLink } }))}>Start trading <ArrowRight /></Button>
           </div>

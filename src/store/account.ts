@@ -247,6 +247,8 @@ interface AccountState {
   watchlist: string[];
   holdings: Holding[];
   products: InvestmentProduct[];
+  /** Platform receiving addresses for crypto deposits, managed by admins. */
+  depositWallets: DepositWallet[];
   tickets: Ticket[];
   allowlist: AllowlistAddress[];
   audit: AuditEvent[];
@@ -262,16 +264,16 @@ interface AccountState {
   submitKyc: (input: { idType: string; idNumber: string; document: File; selfie?: File; addressProof?: File; details?: Record<string, string> }) => Promise<ActionResult>;
   completeAppropriateness: (passed: boolean) => void;
 
-  placeOrder: (o: { instrumentId: string; side: OrderSide; type: OrderType; qty: number; limitPrice?: number; stopPrice?: number; tif?: Order["tif"]; fundFrom?: string }) => Promise<ActionResult>;
+  placeOrder: (o: { instrumentId: string; side: OrderSide; type: OrderType; qty: number; limitPrice?: number; stopPrice?: number; tif?: Order["tif"] }) => Promise<ActionResult>;
   cancelOrder: (id: string) => Promise<ActionResult>;
   placeOptionStrategy: (underlying: string, name: string, legs: OptionLeg[]) => Promise<ActionResult>;
   matchOrders: () => void;
 
-  deposit: (currency: string, amount: number) => Promise<ActionResult & { authorization_url?: string }>;
-  verifyDeposit: (reference: string) => Promise<ActionResult & { status?: string }>;
-  withdraw: (currency: string, amount: number, bank: { bank_name: string; account_number: string; account_name: string }) => Promise<ActionResult>;
-  convert: (from: string, to: string, amount: number) => Promise<ActionResult>;
-  invest: (productId: string, amount: number, payCurrency?: string) => Promise<ActionResult>;
+  /** Records a crypto deposit (US dollar amount); it stays pending until an admin approves it. */
+  requestDeposit: (walletId: string, amountUSD: number, txHash?: string) => Promise<ActionResult>;
+  /** US dollar withdrawal to the user's own crypto wallet, approved by an admin. */
+  withdraw: (amountUSD: number, dest: { asset: string; network: string; address: string; memo?: string }) => Promise<ActionResult>;
+  invest: (productId: string, amount: number) => Promise<ActionResult>;
   redeem: (holdingId: string) => Promise<ActionResult>;
 
   toggleWatch: (id: string) => void;
@@ -285,6 +287,17 @@ interface AccountState {
   revokeSession: (id: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   log: (action: string, detail: string) => void;
+}
+
+export interface DepositWallet {
+  id: string;
+  asset: string;
+  network: string;
+  address: string;
+  memo?: string;
+  label: string;
+  active: boolean;
+  sort: number;
 }
 
 /* ── helpers ─────────────────────────────────────────────── */
@@ -384,6 +397,7 @@ const EMPTY = {
   alerts: [] as PriceAlert[],
   watchlist: [] as string[],
   holdings: [] as Holding[],
+  depositWallets: [] as DepositWallet[],
   tickets: [] as Ticket[],
   audit: [] as AuditEvent[],
   sessions: [] as DeviceSession[],
@@ -394,6 +408,10 @@ const ms = (t?: string | null) => (t ? Date.parse(t) : 0);
 const num = (v: unknown) => (v === null || v === undefined ? undefined : Number(v));
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+function mapWallet(r: any): DepositWallet {
+  return { id: r.id, asset: r.asset, network: r.network, address: r.address, memo: r.memo ?? undefined, label: r.label ?? "", active: r.active, sort: r.sort };
+}
+
 function mapProduct(r: any): InvestmentProduct {
   return {
     id: r.id, name: r.name, category: r.category, summary: r.summary, description: r.description, currency: r.currency,
@@ -405,7 +423,7 @@ function mapProduct(r: any): InvestmentProduct {
 }
 
 async function loadAccount(uid: string) {
-  const [profile, roles, balances, recent, positions, orders, txs, notifs, holdings, tickets, audit, products] = await Promise.all([
+  const [profile, roles, balances, recent, positions, orders, txs, notifs, holdings, tickets, audit, products, wallets] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", uid).maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", uid),
     supabase.from("account_balances").select("account,asset,balance").eq("user_id", uid),
@@ -418,6 +436,7 @@ async function loadAccount(uid: string) {
     supabase.from("tickets").select("*, ticket_messages(sender, body, created_at)").eq("user_id", uid).order("created_at", { ascending: false }),
     supabase.from("audit_log").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(100),
     supabase.from("investment_products").select("*").order("sort"),
+    supabase.from("deposit_wallets").select("*").eq("active", true).order("sort").order("asset"),
   ]);
   if (profile.error) throw new Error(profile.error.message);
   if (!profile.data) throw new Error("Your profile is still being created. Refresh in a moment.");
@@ -474,6 +493,7 @@ async function loadAccount(uid: string) {
     })),
     audit: ((audit.data ?? []) as any[]).map((a): AuditEvent => ({ id: String(a.id), ts: ms(a.created_at), actor: a.actor, action: a.action, detail: a.detail })),
     products: ((products.data ?? []) as any[]).map(mapProduct),
+    depositWallets: ((wallets.data ?? []) as any[]).map(mapWallet),
     watchlist: (p.watchlist ?? []) as string[],
     alerts: (Array.isArray(p.alerts) ? p.alerts : []) as PriceAlert[],
     profileSettings: (p.settings ?? {}) as Partial<Settings>,
@@ -500,6 +520,7 @@ function subscribeRealtime(uid: string) {
   for (const table of tables) c = c.on("postgres_changes", { event: "*", schema: "public", table, filter: `user_id=eq.${uid}` }, scheduleRefresh);
   c = c.on("postgres_changes", { event: "*", schema: "public", table: "profiles", filter: `id=eq.${uid}` }, scheduleRefresh);
   c = c.on("postgres_changes", { event: "*", schema: "public", table: "investment_products" }, () => void useAccount.getState().loadProducts());
+  c = c.on("postgres_changes", { event: "*", schema: "public", table: "deposit_wallets" }, scheduleRefresh);
   c = c.on("postgres_changes", { event: "INSERT", schema: "public", table: "ticket_messages" }, scheduleRefresh);
   channel = c.subscribe();
 
@@ -564,7 +585,7 @@ export const useAccount = create<AccountState>()(
         try {
           const { profileSettings, ...data } = await loadAccount(uidNow);
           if (get().session?.user.id !== uidNow) return; // signed out meanwhile
-          set({ ...data, settings: { ...get().settings, ...profileSettings }, loadError: null });
+          set({ ...data, settings: { ...get().settings, ...profileSettings, baseCurrency: "USD" }, loadError: null });
         } catch (e) {
           set({ loadError: e instanceof Error ? e.message : "Could not load your account." });
         }
@@ -629,7 +650,7 @@ export const useAccount = create<AccountState>()(
         if (!(input.qty > 0)) return { ok: false, error: "Enter a quantity greater than zero." };
         const r = await callFunction("trade", {
           action: "place", instrument_id: inst.id, side: input.side, type: input.type, qty: input.qty,
-          limit_price: input.limitPrice, stop_price: input.stopPrice, tif: input.tif ?? "GTC", fund_from: input.fundFrom,
+          limit_price: input.limitPrice, stop_price: input.stopPrice, tif: input.tif ?? "GTC",
         });
         await get().refresh();
         return r;
@@ -667,31 +688,20 @@ export const useAccount = create<AccountState>()(
         }
       },
 
-      deposit: async (currency, amount) => {
-        const callback = `${window.location.origin}/app/accounts`;
-        return (await callFunction("paystack", { action: "init", amount, currency, callback_url: callback })) as ActionResult & { authorization_url?: string };
-      },
-
-      verifyDeposit: async (reference) => {
-        const r = await callFunction("paystack", { action: "verify", reference });
-        await get().refresh();
-        return r as ActionResult & { status?: string };
-      },
-
-      withdraw: async (currency, amount, bank) => {
-        const r = await callRpc("request_withdrawal", { _currency: currency, _amount: amount, _bank: bank });
+      requestDeposit: async (walletId, amountUSD, txHash) => {
+        const r = await callRpc("request_deposit", { _wallet: walletId, _amount: amountUSD, _tx_hash: txHash?.trim() || null });
         await get().refresh();
         return r;
       },
 
-      convert: async (from, to, amount) => {
-        const r = await callFunction("invest", { action: "convert", from, to, amount });
+      withdraw: async (amountUSD, dest) => {
+        const r = await callRpc("request_withdrawal", { _currency: "USD", _amount: amountUSD, _bank: dest });
         await get().refresh();
         return r;
       },
 
-      invest: async (productId, amount, payCurrency) => {
-        const r = await callFunction("invest", { action: "subscribe", product_id: productId, amount, pay_currency: payCurrency });
+      invest: async (productId, amount) => {
+        const r = await callFunction("invest", { action: "subscribe", product_id: productId, amount });
         await get().refresh();
         return r;
       },
@@ -744,7 +754,6 @@ export const useAccount = create<AccountState>()(
         return { ok: true };
       },
 
-      // Crypto withdrawals are not offered yet, so saved addresses stay on this device.
       addAllowlist: (a) => {
         const now = Date.now();
         set((s) => ({ allowlist: [{ ...a, id: uid("WL"), createdAt: now, activeFrom: now + 24 * 3_600_000 }, ...s.allowlist] }));

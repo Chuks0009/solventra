@@ -85,7 +85,7 @@ function ApiPanel() {
 }
 
 function TreasuryFlow() {
-  const left = [{ t: "USD receipts", y: 50, c: "#a78bfa" }, { t: "EUR receipts", y: 130, c: "#38bdf8" }, { t: "NGN collections", y: 210, c: "#34d399" }];
+  const left = [{ t: "USD receipts", y: 50, c: "#a78bfa" }, { t: "EUR receipts", y: 130, c: "#38bdf8" }, { t: "Crypto receipts", y: 210, c: "#34d399" }];
   const right = [{ t: "Money-market sweep", y: 40 }, { t: "FX conversion", y: 130 }, { t: "Supplier payouts", y: 220 }];
   return (
     <div className="panel rounded-3xl p-6">
@@ -154,7 +154,7 @@ export default function Institutional() {
       <Split
         eyebrow={<>Treasury <span className="text-primary">management</span></>}
         title="Put idle balances to work."
-        body="Consolidate multi-currency receipts, convert at transparent spreads and sweep surplus cash into money-market products automatically."
+        body="Consolidate receipts into one US dollar account and sweep surplus cash into money-market products automatically."
         visual={<TreasuryFlow />}
       />
 

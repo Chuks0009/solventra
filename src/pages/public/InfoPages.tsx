@@ -97,7 +97,7 @@ export function PublicMarkets() {
 }
 
 const OFFICES = [
-  { lon: 3.4, lat: 6.5, label: "Lagos", sub: "Africa HQ (planned)", tone: "success" as const, tz: "Africa/Lagos" },
+  { lon: -74, lat: 40.7, label: "New York", sub: "Americas (planned)", tone: "success" as const, tz: "America/New_York" },
   { lon: -0.1, lat: 51.5, label: "London", sub: "Europe (planned)", tz: "Europe/London" },
   { lon: 55.3, lat: 25.2, label: "Dubai", sub: "Middle East (planned)", tz: "Asia/Dubai" },
 ];

@@ -3,7 +3,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { NavLink, Outlet, Link } from "react-router-dom";
 import {
   LayoutDashboard, Users, ShieldCheck, ArrowLeftRight, Scale, ScrollText, Boxes, ArrowLeft, Check, X, Search, Activity,
-  LifeBuoy, Lock, Eye, EyeOff, Loader2, LogOut, FileText, Plus, Send, RefreshCw, User, ArrowRight,
+  LifeBuoy, Lock, Eye, EyeOff, Loader2, LogOut, FileText, Plus, Send, RefreshCw, User, ArrowRight, Wallet, Copy, Trash2, Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Logo, Stat, StatusBadge } from "@/components/common";
@@ -91,7 +91,8 @@ const NAV = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/admin/users", label: "Customers", icon: Users },
   { to: "/admin/compliance", label: "KYC review", icon: ShieldCheck },
-  { to: "/admin/transactions", label: "Payments & withdrawals", icon: ArrowLeftRight },
+  { to: "/admin/transactions", label: "Deposits & withdrawals", icon: ArrowLeftRight },
+  { to: "/admin/wallets", label: "Deposit wallets", icon: Wallet },
   { to: "/admin/ledger", label: "Ledger & reconciliation", icon: Scale },
   { to: "/admin/products", label: "Investment products", icon: Boxes },
   { to: "/admin/support", label: "Support tickets", icon: LifeBuoy },
@@ -270,7 +271,7 @@ export function AdminDashboard() {
     ["profiles", "transactions", "orders", "kyc_submissions", "ledger_entries", "audit_log", "tickets"],
     async () => {
       const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
-      const [users, kyc, wd, tickets, balances, orders, deposits, audit] = await Promise.all([
+      const [users, kyc, wd, tickets, balances, orders, deposits, audit, pendDep] = await Promise.all([
         supabase.from("profiles").select("id,kyc_status,created_at", { count: "exact" }).limit(5000),
         supabase.from("kyc_submissions").select("id", { count: "exact", head: true }).eq("status", "pending"),
         supabase.from("transactions").select("amount,currency", { count: "exact" }).eq("type", "withdrawal").eq("status", "under_review"),
@@ -279,11 +280,13 @@ export function AdminDashboard() {
         supabase.from("orders").select("id,user_id,symbol,side,qty,avg_fill_price,quote,status,updated_at").eq("status", "filled").gte("updated_at", since).order("updated_at", { ascending: false }).limit(2000),
         supabase.from("transactions").select("amount,currency,created_at").eq("type", "deposit").eq("status", "completed").gte("created_at", since).limit(5000),
         supabase.from("audit_log").select("*").order("created_at", { ascending: false }).limit(12),
+        supabase.from("transactions").select("id", { count: "exact", head: true }).eq("type", "deposit").eq("status", "pending"),
       ]);
       return {
         users: users.data ?? [], userCount: users.count ?? 0, kycPending: kyc.count ?? 0,
         withdrawals: wd.data ?? [], withdrawalCount: wd.count ?? 0, openTickets: tickets.count ?? 0,
         balances: (balances.data ?? []) as BalanceRow[], orders: orders.data ?? [], deposits: deposits.data ?? [], audit: audit.data ?? [],
+        depositCount: pendDep.count ?? 0,
       };
     },
     null as any,
@@ -313,9 +316,10 @@ export function AdminDashboard() {
         <Stat label="Withdrawals to pay" value={<span className={data.withdrawalCount ? "text-warning" : ""}>{data.withdrawalCount}</span>} sub={<Link to="/admin/transactions" className="text-primary hover:underline">Open queue →</Link>} />
         <Stat label="KYC to review" value={<span className={data.kycPending ? "text-warning" : ""}>{data.kycPending}</span>} sub={<Link to="/admin/compliance" className="text-primary hover:underline">Review documents →</Link>} />
       </div>
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="Deposits to approve" value={<span className={data.depositCount ? "text-warning" : ""}>{data.depositCount}</span>} sub={<Link to="/admin/transactions" className="text-primary hover:underline">Review deposits →</Link>} />
         <Stat label="Deposits (30 days)" value={fmtMoney(deposits30, "USD", { compact: true })} sub={`${data.deposits.length} payments`} />
-        <Stat label="Fee revenue (all time)" value={fmtMoney(feesUSD, "USD")} sub="Trading, conversion and entry fees" />
+        <Stat label="Fee revenue (all time)" value={fmtMoney(feesUSD, "USD")} sub="Trading and entry fees" />
         <Stat label="Open support tickets" value={data.openTickets} sub={<Link to="/admin/support" className="text-primary hover:underline">Reply →</Link>} />
       </div>
       <div className="mt-4 grid gap-4 xl:grid-cols-[1fr_380px]">
@@ -330,7 +334,7 @@ export function AdminDashboard() {
               ["Database & auth", "Connected", "success"],
               ["Crypto & gold prices (Gate.io)", feed === "live" ? "Streaming" : feed === "polling" ? "Polling" : feed === "offline" ? "Unreachable" : "Connecting", feed === "live" || feed === "polling" ? "success" : "warning"],
               ["FX rates (open.er-api.com)", "Every 10 min", "success"],
-              ["Card payments (Paystack)", "Set PAYSTACK_SECRET_KEY in Cloud secrets", "muted"],
+              ["Crypto deposits", "Manual approval · Admin → Deposit wallets", "success"],
               ["Stocks / forex broker", "Not connected", "muted"],
             ].map(([k, v, s]) => (
               <div key={k} className="flex items-center justify-between gap-3 rounded-lg bg-surface-2 px-3 py-2">
@@ -429,7 +433,7 @@ export function AdminUsers() {
 }
 
 function CustomerSheet({ userId, onClose }: { userId: string | null; onClose: () => void }) {
-  const [credit, setCredit] = useState({ currency: "NGN", amount: "", note: "" });
+  const [credit, setCredit] = useState({ currency: "USD", amount: "", note: "" });
   const [busy, setBusy] = useState(false);
   const { data, reload } = useLive(
     ["profiles", "ledger_entries", "transactions", "holdings", "orders"],
@@ -451,12 +455,12 @@ function CustomerSheet({ userId, onClose }: { userId: string | null; onClose: ()
 
   const doCredit = async () => {
     const amount = parseFloat(credit.amount);
-    if (!(amount > 0) || credit.note.trim().length < 3) return toast.error("Enter an amount and the bank reference");
-    if (!confirm(`Credit ${fmtMoney(amount, credit.currency)} to ${d?.p.email}? Only do this after the money has arrived in the company account.`)) return;
+    if (!(amount > 0) || credit.note.trim().length < 3) return toast.error("Enter an amount and a reference");
+    if (!confirm(`Credit ${fmtMoney(amount, credit.currency)} to ${d?.p.email}? Only do this after the payment has arrived in a company wallet.`)) return;
     setBusy(true);
-    const ok = await act(callRpc("admin_manual_credit", { _user: userId, _currency: credit.currency, _amount: amount, _note: credit.note.trim() }), "Balance credited");
+    const ok = await act(callRpc("admin_manual_credit", { _user: userId, _currency: "USD", _amount: amount, _note: credit.note.trim() }), "Balance credited");
     setBusy(false);
-    if (ok) setCredit({ currency: credit.currency, amount: "", note: "" });
+    if (ok) setCredit({ currency: "USD", amount: "", note: "" });
   };
 
   return (
@@ -498,16 +502,12 @@ function CustomerSheet({ userId, onClose }: { userId: string | null; onClose: ()
             </div>
 
             <div className="rounded-lg border border-border p-3">
-              <div className="text-sm font-medium">Credit a bank transfer</div>
-              <p className="mt-0.5 text-xs text-muted-foreground">For deposits received outside Paystack. Logged with your name.</p>
-              <div className="mt-2 grid grid-cols-[90px_1fr] gap-2">
-                <Select value={credit.currency} onValueChange={(v) => setCredit({ ...credit, currency: v })}>
-                  <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                  <SelectContent>{["NGN", "USD"].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-                </Select>
-                <Input inputMode="decimal" placeholder="Amount" value={credit.amount} onChange={(e) => setCredit({ ...credit, amount: e.target.value.replace(/[^0-9.]/g, "") })} className="h-9" />
+              <div className="text-sm font-medium">Manual credit (USD)</div>
+              <p className="mt-0.5 text-xs text-muted-foreground">For a payment that did not come through a deposit request. Logged with your name.</p>
+              <div className="mt-2">
+                <Input inputMode="decimal" placeholder="Amount in USD" value={credit.amount} onChange={(e) => setCredit({ ...credit, amount: e.target.value.replace(/[^0-9.]/g, "") })} className="h-9" />
               </div>
-              <Input placeholder="Bank reference / note" value={credit.note} onChange={(e) => setCredit({ ...credit, note: e.target.value })} className="mt-2 h-9" />
+              <Input placeholder="Transaction hash / note" value={credit.note} onChange={(e) => setCredit({ ...credit, note: e.target.value })} className="mt-2 h-9" />
               <Button size="sm" className="mt-2" disabled={busy} onClick={() => void doCredit()}><Plus /> Credit balance</Button>
             </div>
 
@@ -607,19 +607,60 @@ export function AdminTransactions() {
     [] as any[],
   );
   const queue = data.filter((x) => x.type === "withdrawal" && x.status === "under_review");
+  const deposits = data.filter((x) => x.type === "deposit" && x.status === "pending").reverse();
   const list = data.filter((x) => (type === "all" || x.type === type) && (status === "all" || x.status === status));
 
   const review = async (x: any, approve: boolean) => {
     const note = approve
-      ? prompt(`Confirm you have sent ${fmtMoney(Number(x.amount), x.currency)} to ${x.bank?.account_name} (${x.bank?.bank_name} ${x.bank?.account_number}). Payment reference:`, "")
+      ? prompt(`Confirm you have sent ${fmtMoney(Number(x.amount), x.currency)} worth of ${x.bank?.asset ?? "crypto"} (${x.bank?.network ?? ""}) to ${x.bank?.address ?? ""}${x.bank?.memo ? ` memo ${x.bank.memo}` : ""}. Transaction hash:`, "")
       : prompt("Reason for declining (shown to the customer). The funds return to their balance:", "");
     if (note === null) return;
     await act(callRpc("admin_review_withdrawal", { _tx: x.id, _approve: approve, _note: note || null }), approve ? "Withdrawal marked as paid" : "Withdrawal declined and funds returned");
   };
 
+  const reviewDeposit = async (x: any, approve: boolean) => {
+    if (approve) {
+      const v = prompt(`Only approve after you have confirmed the payment arrived in the ${x.source} wallet${x.provider_ref ? ` (tx ${x.provider_ref})` : ""}.\n\nUSD amount to credit:`, String(Number(x.amount)));
+      if (v === null) return;
+      const amt = parseFloat(v);
+      if (!(amt > 0)) return toast.error("Enter a valid amount");
+      await act(callRpc("admin_review_deposit", { _tx: x.id, _approve: true, _amount: amt, _note: null }), `Deposit approved · ${fmtMoney(amt, "USD")} credited`);
+    } else {
+      const note = prompt("Reason for rejecting (shown to the customer):", "Payment not received");
+      if (note === null) return;
+      await act(callRpc("admin_review_deposit", { _tx: x.id, _approve: false, _amount: null, _note: note || null }), "Deposit rejected");
+    }
+  };
+
   return (
     <div>
-      <H title="Payments & withdrawals" desc="Deposits are credited automatically when Paystack confirms them. Withdrawals wait here until you pay them." />
+      <H title="Deposits & withdrawals" desc="Every deposit and withdrawal waits here until you approve it. Approve deposits only after you have confirmed the coins arrived." />
+      <div className="panel mb-6 overflow-x-auto">
+        <div className="flex items-center justify-between border-b border-border/60 p-4"><span className="font-medium">Deposits to approve ({deposits.length})</span></div>
+        {deposits.length ? (
+          <table className="w-full min-w-[820px] text-[13px]">
+            <tbody>
+              {deposits.map((x) => (
+                <tr key={x.id} className="border-t border-border/60 first:border-0">
+                  <td className="px-4 py-3"><div className="font-medium">{x.profiles?.name}</div><div className="text-xs text-muted-foreground">{x.profiles?.email} · {timeAgo(t(x.created_at))}</div></td>
+                  <td className="num text-right font-medium">{fmtMoney(Number(x.amount), "USD")}</td>
+                  <td className="px-4">
+                    <div>{x.source}</div>
+                    <div className="num max-w-[260px] truncate text-xs text-muted-foreground" title={x.address ?? ""}>{x.address ?? ""}</div>
+                    <div className="num max-w-[260px] truncate text-xs text-muted-foreground" title={x.provider_ref ?? ""}>{x.provider_ref ? `Tx: ${x.provider_ref}` : "No tx hash given"}</div>
+                  </td>
+                  <td className="px-4 text-right">
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" variant="success" onClick={() => void reviewDeposit(x, true)}><Check /> Approve</Button>
+                      <Button size="sm" variant="destructive" onClick={() => void reviewDeposit(x, false)}><X /> Reject</Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <Empty>No deposits waiting.</Empty>}
+      </div>
       <div className="panel mb-6 overflow-x-auto">
         <div className="flex items-center justify-between border-b border-border/60 p-4"><span className="font-medium">Withdrawals to pay ({queue.length})</span></div>
         {queue.length ? (
@@ -629,7 +670,7 @@ export function AdminTransactions() {
                 <tr key={x.id} className="border-t border-border/60 first:border-0">
                   <td className="px-4 py-3"><div className="font-medium">{x.profiles?.name}</div><div className="text-xs text-muted-foreground">{x.profiles?.email} · {timeAgo(t(x.created_at))}</div></td>
                   <td className="num text-right font-medium">{fmtMoney(Number(x.amount), x.currency)}</td>
-                  <td className="px-4"><div>{x.bank?.account_name}</div><div className="num text-xs text-muted-foreground">{x.bank?.bank_name} · {x.bank?.account_number}</div></td>
+                  <td className="px-4"><div>{x.bank?.asset} · {x.bank?.network}</div><div className="num max-w-[280px] truncate text-xs text-muted-foreground" title={x.bank?.address}>{x.bank?.address}{x.bank?.memo ? ` · memo ${x.bank.memo}` : ""}</div></td>
                   <td className="px-4 text-right">
                     <div className="flex justify-end gap-2">
                       <Button size="sm" variant="success" onClick={() => void review(x, true)}><Check /> Mark paid</Button>
@@ -646,7 +687,7 @@ export function AdminTransactions() {
       <div className="mb-3 flex flex-wrap gap-2">
         <Select value={type} onValueChange={setType}>
           <SelectTrigger className="h-9 w-[170px] bg-surface"><SelectValue /></SelectTrigger>
-          <SelectContent>{["all", "deposit", "withdrawal", "conversion", "subscription", "redemption", "adjustment"].map((x) => <SelectItem key={x} value={x} className="capitalize">{x === "all" ? "All types" : x}</SelectItem>)}</SelectContent>
+          <SelectContent>{["all", "deposit", "withdrawal", "subscription", "redemption", "adjustment"].map((x) => <SelectItem key={x} value={x} className="capitalize">{x === "all" ? "All types" : x}</SelectItem>)}</SelectContent>
         </Select>
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger className="h-9 w-[170px] bg-surface"><SelectValue /></SelectTrigger>
@@ -679,6 +720,129 @@ export function AdminTransactions() {
   );
 }
 
+/* ── Deposit wallets ──────────────────────────────────────── */
+
+interface WalletForm { id?: string; asset: string; network: string; address: string; memo: string; label: string; active: boolean; sort: string }
+const blankWallet: WalletForm = { asset: "USDT", network: "TRC20", address: "", memo: "", label: "", active: true, sort: "0" };
+
+export function AdminWallets() {
+  const { data, loading } = useLive(
+    ["deposit_wallets"],
+    async () => must(supabase.from("deposit_wallets").select("*").order("sort").order("asset")),
+    [] as any[],
+  );
+  const [edit, setEdit] = useState<WalletForm | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    if (!edit) return;
+    const row = {
+      asset: edit.asset.trim().toUpperCase(),
+      network: edit.network.trim().toUpperCase(),
+      address: edit.address.trim(),
+      memo: edit.memo.trim() || null,
+      label: edit.label.trim() || null,
+      active: edit.active,
+      sort: parseInt(edit.sort, 10) || 0,
+    };
+    if (!/^[A-Z0-9]{2,10}$/.test(row.asset)) return toast.error("Coin symbol must be 2–10 letters or digits, e.g. USDT");
+    if (!row.network) return toast.error("Enter the network, e.g. TRC20, ERC20, BEP20, Bitcoin");
+    if (row.address.length < 10) return toast.error("Enter the full wallet address");
+    setBusy(true);
+    const { error } = edit.id
+      ? await supabase.from("deposit_wallets").update(row).eq("id", edit.id)
+      : await supabase.from("deposit_wallets").insert(row);
+    setBusy(false);
+    if (error) return toast.error(error.message.includes("duplicate") ? `A ${row.asset} wallet on ${row.network} already exists. Edit that one instead.` : error.message);
+    toast.success(edit.id ? "Wallet updated. Customers see the new address now." : "Wallet added. Customers can deposit to it now.");
+    setEdit(null);
+  };
+
+  const toggle = async (w: any) => {
+    const { error } = await supabase.from("deposit_wallets").update({ active: !w.active }).eq("id", w.id);
+    if (error) toast.error(error.message);
+    else toast.success(w.active ? "Hidden from customers" : "Shown to customers");
+  };
+
+  const remove = async (w: any) => {
+    if (!confirm(`Delete the ${w.asset} (${w.network}) wallet? Customers will no longer see it. Past deposits keep their record.`)) return;
+    const { error } = await supabase.from("deposit_wallets").delete().eq("id", w.id);
+    if (error) toast.error(error.message);
+    else toast.success("Wallet deleted");
+  };
+
+  return (
+    <div>
+      <H title="Deposit wallets" desc="Customers send crypto to these addresses. Changes appear on every customer's dashboard immediately." />
+      <div className="mb-3 flex justify-end">
+        <Button size="sm" onClick={() => setEdit({ ...blankWallet })}><Plus /> Add wallet</Button>
+      </div>
+      <div className="panel overflow-x-auto">
+        {loading ? <Spinner /> : data.length ? (
+          <table className="w-full min-w-[820px] text-[13px]">
+            <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+              <tr><th className="px-4 py-3 font-medium">Coin</th><th className="font-medium">Network</th><th className="font-medium">Address</th><th className="font-medium">Shown</th><th className="px-4 text-right font-medium">Actions</th></tr>
+            </thead>
+            <tbody>
+              {data.map((w) => (
+                <tr key={w.id} className="border-t border-border/60">
+                  <td className="px-4 py-3"><div className="font-medium">{w.asset}</div>{w.label && <div className="text-xs text-muted-foreground">{w.label}</div>}</td>
+                  <td>{w.network}</td>
+                  <td>
+                    <div className="flex items-center gap-1.5">
+                      <span className="num max-w-[320px] truncate" title={w.address}>{w.address}</span>
+                      <button className="text-muted-foreground hover:text-foreground" title="Copy" onClick={() => { void navigator.clipboard.writeText(w.address); toast.success("Address copied"); }}><Copy className="h-3.5 w-3.5" /></button>
+                    </div>
+                    {w.memo && <div className="num text-xs text-muted-foreground">Memo / tag: {w.memo}</div>}
+                  </td>
+                  <td><Switch checked={w.active} onCheckedChange={() => void toggle(w)} /></td>
+                  <td className="px-4 text-right">
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" variant="outline" onClick={() => setEdit({ id: w.id, asset: w.asset, network: w.network, address: w.address, memo: w.memo ?? "", label: w.label ?? "", active: w.active, sort: String(w.sort ?? 0) })}><Pencil /> Edit</Button>
+                      <Button size="sm" variant="ghost" onClick={() => void remove(w)}><Trash2 /></Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <Empty>No wallets yet. Customers cannot deposit until you add at least one.</Empty>}
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">Double-check every address before saving. Coins sent to a wrong address or network cannot be recovered.</p>
+
+      <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{edit?.id ? "Edit wallet" : "Add wallet"}</DialogTitle>
+            <DialogDescription>The address customers will send this coin to.</DialogDescription>
+          </DialogHeader>
+          {edit && (
+            <div className="grid gap-3">
+              <div className="grid grid-cols-2 gap-3">
+                <Fld label="Coin symbol"><Input value={edit.asset} placeholder="USDT" onChange={(e) => setEdit({ ...edit, asset: e.target.value.toUpperCase() })} /></Fld>
+                <Fld label="Network"><Input value={edit.network} placeholder="TRC20" onChange={(e) => setEdit({ ...edit, network: e.target.value.toUpperCase() })} /></Fld>
+              </div>
+              <Fld label="Wallet address"><Input className="num" value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></Fld>
+              <div className="grid grid-cols-2 gap-3">
+                <Fld label="Memo / tag (if required)"><Input value={edit.memo} onChange={(e) => setEdit({ ...edit, memo: e.target.value })} /></Fld>
+                <Fld label="Label (optional)"><Input value={edit.label} placeholder="Tether (Tron)" onChange={(e) => setEdit({ ...edit, label: e.target.value })} /></Fld>
+              </div>
+              <div className="grid grid-cols-2 items-end gap-3">
+                <Fld label="Display order"><Input inputMode="numeric" value={edit.sort} onChange={(e) => setEdit({ ...edit, sort: e.target.value.replace(/[^0-9-]/g, "") })} /></Fld>
+                <label className="flex h-10 items-center gap-2 text-sm"><Switch checked={edit.active} onCheckedChange={(v) => setEdit({ ...edit, active: v })} /> Show to customers</label>
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button variant="outline" onClick={() => setEdit(null)}>Cancel</Button>
+                <Button disabled={busy} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />} Save wallet</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
 /* ── Ledger & reconciliation ──────────────────────────────── */
 
 const ACCOUNT_LABEL: Record<string, string> = {
@@ -687,10 +851,9 @@ const ACCOUNT_LABEL: Record<string, string> = {
   "user:invest": "Client investments (principal)",
   fees: "Fee revenue",
   venue: "Trading book (platform counterparty)",
-  "venue:fx": "FX book",
   "venue:invest": "Investment payouts (interest & gains paid)",
-  "ext:paystack": "Received via Paystack",
-  "ext:bank": "Bank transfers in / payouts out",
+  "ext:crypto": "Crypto deposits in / withdrawals out",
+  "ext:manual": "Manual credits",
 };
 
 export function AdminLedger() {
@@ -739,7 +902,7 @@ export function AdminLedger() {
           </table>
         )}
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Reconcile “Received via Paystack” against your Paystack settlements, and “Bank transfers” against your bank statement. Client balances are liabilities the company must be able to pay out.</p>
+      <p className="mt-2 text-xs text-muted-foreground">Reconcile “Crypto deposits in / withdrawals out” against your company wallets. Client balances are liabilities the company must be able to pay out.</p>
       <div className="panel mt-6 overflow-x-auto">
         <div className="border-b border-border/60 p-4 font-medium">Latest postings</div>
         <table className="w-full min-w-[760px] text-[13px]">
@@ -828,7 +991,7 @@ export function AdminProducts() {
     setEdit(null);
   };
 
-  const blank: ProductForm = { id: "", name: "", category: "mutual-funds", summary: "", currency: "NGN", pricing: "fixed", price_symbol: "", unit_price: "", annual_rate: "", term_days: "", min_amount: "5000", entry_fee: "0", early_exit: "forfeit_interest", risk: "2", liquidity: "", yield_label: "", structure: "", custody: "", fees_label: "", active: false, isNew: true };
+  const blank: ProductForm = { id: "", name: "", category: "mutual-funds", summary: "", currency: "USD", pricing: "fixed", price_symbol: "", unit_price: "", annual_rate: "", term_days: "", min_amount: "100", entry_fee: "0", early_exit: "forfeit_interest", risk: "2", liquidity: "", yield_label: "", structure: "", custody: "", fees_label: "", active: false, isNew: true };
 
   return (
     <div>
@@ -871,7 +1034,7 @@ export function AdminProducts() {
               </Fld>
               <Fld label="Currency">
                 <Select value={edit.currency} onValueChange={(v) => setEdit({ ...edit, currency: v })}><SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>{["NGN", "USD"].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
+                  <SelectContent>{["USD"].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
               </Fld>
               <div className="sm:col-span-2"><Fld label="Summary"><Textarea rows={2} value={edit.summary} onChange={(e) => setEdit({ ...edit, summary: e.target.value })} /></Fld></div>
               <Fld label="Pricing model">

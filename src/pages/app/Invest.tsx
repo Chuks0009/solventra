@@ -46,7 +46,7 @@ export default function Invest() {
     setBusy(id);
     const r = await redeem(id);
     setBusy(null);
-    r.ok ? toast.success("Redeemed", { description: `${name}: ${fmtMoney(Number(r.payout ?? 0), productMap[holdings.find((h) => h.id === id)!.productId]?.currency ?? "NGN")} credited to your balance.` }) : toast.error(r.error);
+    r.ok ? toast.success("Redeemed", { description: `${name}: ${fmtMoney(Number(r.payout ?? 0), productMap[holdings.find((h) => h.id === id)!.productId]?.currency ?? "USD")} credited to your balance.` }) : toast.error(r.error);
   };
 
   return (
@@ -138,7 +138,6 @@ function InvestDialog({ product: p, onClose }: { product: InvestmentProduct | nu
   const openFunding = useUI((s) => s.openFunding);
   const bal = useMemo(() => balancesOf(ledger), [ledger]);
   const [amount, setAmount] = useState("");
-  const [pay, setPay] = useState<string>("");
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -146,24 +145,18 @@ function InvestDialog({ product: p, onClose }: { product: InvestmentProduct | nu
     if (!p) return;
     setAmount("");
     setAck(false);
-    // Default to paying in the product's currency, else the largest fiat balance.
-    const fiat = Object.keys(FX_TO_USD).filter((c) => (bal[c] ?? 0) > 0).sort((a, b) => valueUSD(b, bal[b]) - valueUSD(a, bal[a]));
-    setPay((bal[p.currency] ?? 0) > 0 ? p.currency : fiat[0] ?? p.currency);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p?.id]);
 
   if (!p) return null;
   const amt = parseFloat(amount) || 0;
-  const payOptions = Array.from(new Set([p.currency, ...Object.keys(FX_TO_USD).filter((c) => (bal[c] ?? 0) > 0)]));
-  const rate = (FX_TO_USD[p.currency] ?? 1) / (FX_TO_USD[pay] ?? 1); // pay-currency units per product-currency unit
-  const needFromPay = pay === p.currency ? amt : (Math.max(0, amt - (bal[p.currency] ?? 0)) * rate) / (1 - 0.003);
-  const available = bal[pay] ?? 0;
-  const insufficient = amt > 0 && needFromPay > available + 1e-9;
+  const available = bal[p.currency] ?? 0;
+  const insufficient = amt > 0 && amt > available + 1e-9;
   const fee = amt * p.entryFee;
 
   const submit = async () => {
     setBusy(true);
-    const r = await invest(p.id, amt, pay !== p.currency ? pay : undefined);
+    const r = await invest(p.id, amt);
     setBusy(false);
     if (r.ok) {
       toast.success("Investment confirmed", { description: `${fmtMoney(amt, p.currency)} → ${p.name}` });
@@ -207,7 +200,7 @@ function InvestDialog({ product: p, onClose }: { product: InvestmentProduct | nu
           <div className="rounded-lg border border-border bg-surface-2 p-4 text-sm text-muted-foreground">This product is not open for investment yet.</div>
         ) : (
           <div className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-[1fr_150px]">
+            <div>
               <div className="space-y-1.5">
                 <label className="label-xs">Amount</label>
                 <div className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3">
@@ -216,23 +209,15 @@ function InvestDialog({ product: p, onClose }: { product: InvestmentProduct | nu
                   <span className="text-sm text-muted-foreground">{p.currency}</span>
                 </div>
               </div>
-              <div className="space-y-1.5">
-                <label className="label-xs">Pay from</label>
-                <Select value={pay} onValueChange={setPay}>
-                  <SelectTrigger className="h-11 bg-surface"><SelectValue /></SelectTrigger>
-                  <SelectContent>{payOptions.map((c) => <SelectItem key={c} value={c}>{c} balance</SelectItem>)}</SelectContent>
-                </Select>
-              </div>
             </div>
             <div className="space-y-1 rounded-lg bg-surface-2 p-3 text-xs">
-              <div className="flex justify-between"><span className="text-muted-foreground">Available</span><span className="num">{fmtMoney(available, pay)}</span></div>
-              {pay !== p.currency && amt > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Converted at live rate (0.3% spread)</span><span className="num">≈ {fmtMoney(needFromPay, pay)}</span></div>}
+              <div className="flex justify-between"><span className="text-muted-foreground">Available</span><span className="num">{fmtMoney(available, p.currency)}</span></div>
               {fee > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Entry fee ({(p.entryFee * 100).toFixed(1)}%)</span><span className="num">{fmtMoney(fee, p.currency)}</span></div>}
               {p.pricing === "fixed" && amt > 0 && p.termDays && <div className="flex justify-between"><span className="text-muted-foreground">Expected at maturity</span><span className="num text-success">{fmtMoney((amt - fee) * (1 + (p.annualRate ?? 0) * (p.termDays / 365)), p.currency)}</span></div>}
             </div>
             {insufficient && (
               <div className="flex items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
-                Not enough {pay} balance.
+                Not enough balance.
                 <Button size="sm" variant="secondary" className="h-7" onClick={() => { onClose(); openFunding("deposit"); }}><Wallet /> Deposit</Button>
               </div>
             )}

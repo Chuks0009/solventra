@@ -39,7 +39,7 @@ export default function Overview() {
   const nav = useNavigate();
 
   const [range, setRange] = useState<Range>("6m");
-  const [ccy, setCcy] = useState("USD");
+  const ccy = "USD";
   const [featured, setFeatured] = useState("BTC-USD");
   const [selected, setSelected] = useState<string[]>(() => p.holdings.filter((h) => h.inst.assetClass === "crypto").slice(0, 3).map((h) => h.inst.id));
 
@@ -205,16 +205,7 @@ export default function Overview() {
                 <th className="px-3 py-3 text-left font-normal">
                   <div className="flex items-center gap-2">
                     Price
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="flex items-center gap-1 rounded-md bg-surface-3 px-2 py-1 text-[11px] font-medium text-foreground">
-                        {ccy} <ChevronDown className="h-3 w-3" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent>
-                        {["USD", "EUR", "GBP", "NGN", "JPY"].map((c) => (
-                          <DropdownMenuItem key={c} onClick={() => setCcy(c)}>{CURRENCY_META[c].flag} {c}</DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <span className="rounded-md bg-surface-3 px-2 py-1 text-[11px] font-medium text-foreground">USD</span>
                   </div>
                 </th>
                 <th className="px-3 py-3 text-left font-normal">Value</th>

@@ -36,7 +36,7 @@ export default function About() {
           <div className="relative">
             <Photo src="/images/earth.jpg" alt="Earth at night showing city lights" className="aspect-[4/3.4]" />
             <Chip className="-left-4 top-8" delay={0.5}><div className="text-[11px] text-muted-foreground">Asset classes</div><div className="text-2xl font-semibold">7</div></Chip>
-            <Chip className="-right-4 bottom-24" delay={0.7}><div className="text-[11px] text-muted-foreground">Designed for</div><div className="font-medium">Lagos · London · Dubai</div></Chip>
+            <Chip className="-right-4 bottom-24" delay={0.7}><div className="text-[11px] text-muted-foreground">Designed for</div><div className="font-medium">New York · London · Dubai</div></Chip>
             <Chip className="bottom-6 left-8" delay={0.9}><div className="flex items-center gap-2 text-[13px]"><span className="h-2 w-2 rounded-full bg-success" /> One account, every market</div></Chip>
           </div>
         }
@@ -62,7 +62,7 @@ export default function About() {
             { icon: LineChart, label: "Trading", sub: "7 asset classes" },
             { icon: PieChart, label: "Investing", sub: "Products & portfolios" },
             { icon: Wallet, label: "Wallets", sub: "10 networks" },
-            { icon: Send, label: "Payments", sub: "14 currencies" },
+            { icon: Send, label: "Payments", sub: "US dollars" },
             { icon: FileBarChart, label: "Reporting", sub: "Statements & tax" },
             { icon: Gem, label: "Wealth", sub: "Private markets" },
           ]}
@@ -139,10 +139,9 @@ export default function About() {
           <WorldMap
             arcs
             pins={[
-              { lon: 3.4, lat: 6.5, label: "Lagos", sub: "Planned hub", tone: "success" },
               { lon: -0.1, lat: 51.5, label: "London", sub: "Planned hub" },
               { lon: 55.3, lat: 25.2, label: "Dubai", sub: "Planned hub" },
-              { lon: -74, lat: 40.7, label: "New York", sub: "Market access" },
+              { lon: -74, lat: 40.7, label: "New York", sub: "Market access", tone: "success" },
               { lon: 103.8, lat: 1.35, label: "Singapore", sub: "Market access" },
             ]}
           />
@@ -155,7 +154,7 @@ export default function About() {
             body="A multi-entity architecture built to add jurisdictions, currencies and banking partners without rebuilding the platform."
           />
           <motion.div {...fadeUp} className="mt-8 grid grid-cols-3 gap-4 text-sm">
-            {[[Landmark, "Multi-entity"], [Banknote, "14 currencies"], [ShieldCheck, "Local rules"]].map(([I, t]) => {
+            {[[Landmark, "Multi-entity"], [Banknote, "US dollar accounts"], [ShieldCheck, "Local rules"]].map(([I, t]) => {
               const Icon = I as typeof Landmark;
               return <div key={t as string} className="flex flex-col items-start gap-2"><Icon className="h-5 w-5 text-primary" /><span className="text-muted-foreground">{t as string}</span></div>;
             })}
@@ -172,7 +171,7 @@ export default function About() {
         </Photo>
       </section>
 
-      <StatsBand items={[{ value: "7", label: "Asset classes" }, { value: "5", label: "Investor types" }, { value: "14", label: "Currencies" }, { value: "1", label: "Account" }]} />
+      <StatsBand items={[{ value: "7", label: "Asset classes" }, { value: "5", label: "Investor types" }, { value: "USD", label: "Account currency" }, { value: "1", label: "Account" }]} />
       <CtaBand title="Join the ecosystem." body="Open an account in minutes and start investing." secondary={{ to: "/login", label: "Sign in" }} />
     </>
   );

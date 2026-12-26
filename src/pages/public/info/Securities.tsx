@@ -17,7 +17,6 @@ const EXCHANGES = [
   { lon: 2.35, lat: 48.85, label: "Euronext", sub: "Paris" },
   { lon: 8.7, lat: 50.1, label: "XETRA", sub: "Frankfurt" },
   { lon: 139.7, lat: 35.7, label: "TSE", sub: "Tokyo" },
-  { lon: 3.4, lat: 6.5, label: "NGX", sub: "Lagos", tone: "success" as const },
   { lon: 28, lat: -26.2, label: "JSE", sub: "Johannesburg", tone: "success" as const },
 ];
 

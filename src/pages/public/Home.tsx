@@ -22,10 +22,10 @@ import { cn } from "@/lib/utils";
 
 /* Each market gets its own scene: photo, story and the live instruments behind it */
 const MARKETS: { key: AssetClass; icon: typeof LineChart; title: string; body: string; image: string; to: string; tags: string[] }[] = [
-  { key: "stock", icon: LineChart, title: "Global equities", body: "US, UK, European, Asian and African stocks with fractional shares, company research and corporate actions.", image: "/images/street.jpg", to: "/securities", tags: ["NASDAQ", "NYSE", "LSE", "NGX", "JSE"] },
+  { key: "stock", icon: LineChart, title: "Global equities", body: "US, UK, European, Asian and African stocks with fractional shares, company research and corporate actions.", image: "/images/street.jpg", to: "/securities", tags: ["NASDAQ", "NYSE", "LSE", "XETRA", "JSE"] },
   { key: "crypto", icon: Bitcoin, title: "Crypto exchange", body: "Spot, margin and perpetuals across 25+ assets and every major network, with real order-book depth.", image: "/images/bitcoin.jpg", to: "/crypto", tags: ["Spot", "Perpetuals", "10 networks"] },
   { key: "etf", icon: Layers, title: "ETFs", body: "Index, sector, thematic, bond, gold and crypto-linked funds with holdings, expense ratios and distributions.", image: "/images/candles.jpg", to: "/securities", tags: ["Index", "Thematic", "Bond"] },
-  { key: "forex", icon: Globe2, title: "Forex", body: "Majors, minors and exotics including USD/NGN, with pip calculators, session clocks and professional risk tools.", image: "/images/trading.jpg", to: "/trading", tags: ["Majors", "Exotics", "1:30 retail"] },
+  { key: "forex", icon: Globe2, title: "Forex", body: "Majors, minors and exotics including USD/JPY and EUR/GBP, with pip calculators, session clocks and professional risk tools.", image: "/images/trading.jpg", to: "/trading", tags: ["Majors", "Exotics", "1:30 retail"] },
   { key: "future", icon: CandlestickChart, title: "Futures & options", body: "Index, energy, metals and rates futures, plus options chains with implied volatility and full Greeks.", image: "/images/towers.jpg", to: "/trading", tags: ["Index", "Energy", "Rates"] },
   { key: "commodity", icon: Gem, title: "Commodities & metals", body: "Gold, silver, platinum, energy and agriculture, available spot or as fully allocated bullion.", image: "/images/gold.jpg", to: "/products", tags: ["Gold", "Energy", "Agri"] },
   { key: "bond", icon: Landmark, title: "Fixed income", body: "Treasuries, gilts, Bunds, Eurobonds and investment-grade corporates, with ladders and yield analytics.", image: "/images/treasury.jpg", to: "/products", tags: ["UST", "Gilts", "Bunds"] },
@@ -59,14 +59,14 @@ export default function Home() {
               Opportunities.
             </motion.h1>
             <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.16, duration: 0.7 }} className="mt-6 max-w-xl text-[17px] leading-relaxed text-muted-foreground">
-              One account for global equities, ETFs, crypto, forex, derivatives, fixed income and private markets — with an institutional-grade terminal, unified portfolio analytics and multi-currency accounts.
+              One account for global equities, ETFs, crypto, forex, derivatives, fixed income and private markets — with an institutional-grade terminal, unified portfolio analytics and one US dollar account.
             </motion.p>
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.24 }} className="mt-8 flex flex-wrap gap-3">
               <Button size="lg" asChild className="group"><Link to="/register">Open an account <ArrowRight className="transition-transform group-hover:translate-x-0.5" /></Link></Button>
               <Button size="lg" variant="glass" asChild><Link to="/invest">Explore investments</Link></Button>
             </motion.div>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }} className="mt-12 grid max-w-lg grid-cols-3 gap-6">
-              {[["7", "Asset classes"], ["130+", "Instruments"], ["14", "Currencies"]].map(([v, l]) => (
+              {[["7", "Asset classes"], ["130+", "Instruments"], ["USD", "Account currency"]].map(([v, l]) => (
                 <div key={l}><div className="font-display text-3xl font-semibold">{v}</div><div className="mt-1 text-xs text-muted-foreground">{l}</div></div>
               ))}
             </motion.div>
@@ -176,7 +176,7 @@ export default function Home() {
               {[
                 [PieChart, "Allocation & exposure", "By asset class, sector, region and currency."],
                 [Activity, "Risk analytics", "Volatility, drawdown, Sharpe and correlation."],
-                [Wallet, "Multi-currency accounts", "Hold, convert and spend in 14 currencies."],
+                [Wallet, "One US dollar account", "Every balance, price and investment in US dollars."],
               ].map(([I, t, b], k) => {
                 const Icon = I as typeof Activity;
                 return (
@@ -252,7 +252,7 @@ export default function Home() {
           steps={[
             { icon: UserPlus, title: "Create your account", body: "Choose your investor type and jurisdiction in a few minutes." },
             { icon: ScanFace, title: "Verify your identity", body: "Secure KYC with document and liveness checks." },
-            { icon: Banknote, title: "Fund in 14 currencies", body: "Bank transfer, card or crypto, all reconciled to the ledger." },
+            { icon: Banknote, title: "Fund with crypto", body: "Send BTC, ETH, USDT and more. Credited in US dollars once confirmed."},
             { icon: Rocket, title: "Trade & invest", body: "Every market and product from one account and one portfolio." },
           ]}
         />
@@ -301,9 +301,8 @@ export default function Home() {
           <WorldMap
             arcs
             pins={[
-              { lon: 3.4, lat: 6.5, label: "Lagos", sub: "NGX · NGN", tone: "success" },
               { lon: -0.1, lat: 51.5, label: "London", sub: "LSE · GBP" },
-              { lon: -74, lat: 40.7, label: "New York", sub: "NYSE · NASDAQ" },
+              { lon: -74, lat: 40.7, label: "New York", sub: "NYSE · NASDAQ", tone: "success" },
               { lon: 55.3, lat: 25.2, label: "Dubai", sub: "AED" },
               { lon: 28, lat: -26.2, label: "Johannesburg", sub: "JSE · ZAR" },
               { lon: 103.8, lat: 1.35, label: "Singapore", sub: "SGD" },
@@ -312,7 +311,7 @@ export default function Home() {
             ]}
           />
         </motion.div>
-        <StatsBand items={[{ value: "7", label: "Asset classes" }, { value: "130+", label: "Instruments" }, { value: "14", label: "Currencies" }, { value: "10", label: "Blockchain networks" }]} />
+        <StatsBand items={[{ value: "7", label: "Asset classes" }, { value: "130+", label: "Instruments" }, { value: "USD", label: "Account currency" }, { value: "10", label: "Blockchain networks" }]} />
       </section>
 
       {/* ── CTA ────────────────────────────────────── */}

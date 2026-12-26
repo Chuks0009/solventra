@@ -54,7 +54,7 @@ function DefenceRings() {
 }
 
 const LOG = [
-  ["auth.login", "passkey · Lagos, NG · Chrome", "ok"],
+  ["auth.login", "passkey · London, GB · Chrome", "ok"],
   ["order.placed", "BUY 0.25 BTC-USD limit 95,000", "ok"],
   ["allowlist.add", "bc1q…8f2k · hold until +24h", "warn"],
   ["withdrawal.request", "$12,500 USD → bank ••4821", "warn"],

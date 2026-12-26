@@ -195,27 +195,6 @@ export function useMarketEngine() {
   }, [start, match]);
 }
 
-/** Handles the return from Paystack checkout: /app/accounts?reference=NXD... */
-function usePaystackReturn() {
-  const [params, setParams] = useSearchParams();
-  const verifyDeposit = useAccount((s) => s.verifyDeposit);
-  const handled = useRef<string | null>(null);
-  const reference = params.get("reference") ?? params.get("trxref");
-  useEffect(() => {
-    if (!reference || handled.current === reference) return;
-    handled.current = reference;
-    params.delete("reference");
-    params.delete("trxref");
-    setParams(params, { replace: true });
-    const id = toast.loading("Confirming your payment…");
-    void verifyDeposit(reference).then((r) => {
-      if (r.ok) toast.success("Deposit received", { id, description: "Your balance has been updated." });
-      else if (r.status === "ongoing" || r.status === "pending" || r.status === "processing") toast.message("Payment is processing", { id, description: "We will credit your balance as soon as Paystack confirms it." });
-      else toast.error("Payment not completed", { id, description: r.error });
-    });
-  }, [reference, params, setParams, verifyDeposit]);
-}
-
 function FullScreenSpinner() {
   return <div className="grid min-h-screen place-items-center bg-background"><div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>;
 }
@@ -240,7 +219,6 @@ export default function AppLayout() {
     window.scrollTo(0, 0);
   }, [loc.pathname]);
 
-  usePaystackReturn();
 
   if (!ready) return <FullScreenSpinner />;
   if (!session) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;

@@ -43,6 +43,7 @@ const AdminTransactions = lazy(() => import("@/pages/admin/Admin").then((m) => (
 const AdminLedger = lazy(() => import("@/pages/admin/Admin").then((m) => ({ default: m.AdminLedger })));
 const AdminProducts = lazy(() => import("@/pages/admin/Admin").then((m) => ({ default: m.AdminProducts })));
 const AdminAudit = lazy(() => import("@/pages/admin/Admin").then((m) => ({ default: m.AdminAudit })));
+const AdminWallets = lazy(() => import("@/pages/admin/Admin").then((m) => ({ default: m.AdminWallets })));
 const AdminSupport = lazy(() => import("@/pages/admin/Admin").then((m) => ({ default: m.AdminSupport })));
 
 const queryClient = new QueryClient();
@@ -123,6 +124,7 @@ export default function App() {
                 <Route path="users" element={<AdminUsers />} />
                 <Route path="compliance" element={<AdminCompliance />} />
                 <Route path="transactions" element={<AdminTransactions />} />
+                <Route path="wallets" element={<AdminWallets />} />
                 <Route path="ledger" element={<AdminLedger />} />
                 <Route path="products" element={<AdminProducts />} />
                 <Route path="audit" element={<AdminAudit />} />

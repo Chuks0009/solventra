@@ -40,7 +40,7 @@ const SideCopy = () => (
     <div className="text-xl font-semibold">One account. Multiple markets.</div>
     <p className="mt-2 text-sm text-muted-foreground">Crypto, gold, mutual funds, treasury bills, fixed income and more in one account, with live prices.</p>
     <div className="mt-4 flex flex-wrap gap-2 text-xs">
-      {["Live market prices", "Double-entry ledger", "Reviewed withdrawals", "Card deposits via Paystack"].map((t) => (
+      {["Live market prices", "Double-entry ledger", "Reviewed withdrawals", "Crypto deposits in US dollars"].map((t) => (
         <span key={t} className="flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-1"><Check className="h-3 w-3 text-success" /> {t}</span>
       ))}
     </div>

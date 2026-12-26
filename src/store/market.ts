@@ -63,8 +63,6 @@ async function refreshFx() {
     const body = (await res.json()) as { result: string; rates: Record<string, number> };
     if (body.result !== "success") return;
     for (const c of Object.keys(FX_TO_USD)) if (body.rates[c] > 0) FX_TO_USD[c] = 1 / body.rates[c];
-    const ngn = useMarket.getState().quotes["USDNGN.FX"];
-    if (ngn && body.rates.NGN) useMarket.setState((s) => ({ quotes: { ...s.quotes, "USDNGN.FX": { ...ngn, price: body.rates.NGN, ts: Date.now() } }, live: { ...s.live, "USDNGN.FX": true } }));
   } catch {
     /* keep previous rates */
   }

@@ -9,6 +9,7 @@ import { INSTRUMENT_MAP, FX_TO_USD } from "@/data/instruments";
 import { useQuote } from "@/store/market";
 import { useAccount, balancesOf, feeFor, isMarginProduct, isLiveTradable, marginRequirement, multiplierOf, assetKeyFor, type OrderSide, type OrderType, marginUsed } from "@/store/account";
 import { fmtMoney, fmtQty } from "@/lib/format";
+import { useUI } from "@/store/ui";
 
 const TYPES: { v: OrderType; l: string }[] = [
   { v: "market", l: "Market" },
@@ -33,7 +34,7 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
   const [tif, setTif] = useState<"GTC" | "IOC" | "FOK" | "DAY">("GTC");
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [fundFromNgn, setFundFromNgn] = useState(true);
+  const openFunding = useUI((s) => s.openFunding);
 
   useEffect(() => {
     setSide(initialSide);
@@ -50,11 +51,7 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
   const bal = useMemo(() => balancesOf(ledger), [ledger]);
   const ccy = inst.quote;
   const key = assetKeyFor(inst);
-  // Buying in USD can draw on the naira balance, converted at the live rate (0.3% spread).
-  const ngnAsQuote = ccy === "USD" ? (bal.NGN ?? 0) * (FX_TO_USD.NGN ?? 0) * (1 - 0.003) : 0;
-  const canTopUp = !margin && side === "buy" && ngnAsQuote > 0.01;
-  const useTopUp = canTopUp && fundFromNgn;
-  const available = margin ? (bal.USD ?? 0) - marginUsed(positions) : side === "buy" ? (bal[ccy] ?? 0) + (useTopUp ? ngnAsQuote : 0) : bal[key] ?? 0;
+  const available = margin ? (bal.USD ?? 0) - marginUsed(positions) : side === "buy" ? bal[ccy] ?? 0 : bal[key] ?? 0;
   const position = positions[instrumentId]?.qty ?? 0;
 
   const qn = parseFloat(qty) || 0;
@@ -100,7 +97,6 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
       limitPrice: type === "limit" || type === "stop_limit" ? parseFloat(limit) : undefined,
       stopPrice: type === "stop" || type === "stop_limit" ? parseFloat(stop) : undefined,
       tif,
-      fundFrom: useTopUp && type === "market" ? "NGN" : undefined,
     });
     setBusy(false);
     if (r.ok) {
@@ -137,7 +133,6 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
             ["Est. fees", fmtMoney(fee, ccy)],
             margin ? ["Initial margin", fmtMoney(reqMargin, "USD")] : null,
             ["Execution", type === "market" ? "Best available live price" : "When the market reaches your price"],
-            useTopUp && type === "market" && side === "buy" && notional + fee > (bal[ccy] ?? 0) ? ["Funded from", "NGN balance at live rate"] : null,
             !margin ? [side === "buy" ? "Total cost" : "Net proceeds", <b>{fmtMoney(total, ccy)}</b>] : null,
           ]
             .filter(Boolean)
@@ -202,11 +197,11 @@ export function OrderTicket({ instrumentId, initialSide = "buy", onDone, compact
           {margin ? `${fmtMoney(available, "USD")} margin` : side === "buy" ? fmtMoney(available, ccy) : `${fmtQty(available)} ${inst.symbol}`}
         </span>
       </div>
-      {canTopUp && (
-        <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>Include naira balance (≈ {fmtMoney(ngnAsQuote, ccy)})</span>
-          <input type="checkbox" checked={fundFromNgn} onChange={() => setFundFromNgn((v) => !v)} className="accent-[hsl(var(--primary))]" />
-        </label>
+      {side === "buy" && !margin && available < 1 && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary-soft px-3 py-2 text-xs">
+          <span>Deposit funds to start trading.</span>
+          <button type="button" onClick={() => openFunding("deposit")} className="font-semibold text-primary hover:underline">Deposit</button>
+        </div>
       )}
       {margin && position !== 0 && (
         <div className="flex items-center justify-between text-xs text-muted-foreground">

@@ -10,7 +10,6 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccount, type InvestorClass } from "@/store/account";
-import { CURRENCY_META, FIAT_CURRENCIES } from "@/data/instruments";
 import { cn } from "@/lib/utils";
 
 const ID_TYPES = ["National ID (NIN slip or card)", "International passport", "Driver's licence", "Voter's card"];
@@ -101,12 +100,6 @@ export default function Settings() {
               <Select value={settings.theme} onValueChange={(v) => updateSettings({ theme: v as "dark" | "light" })}>
                 <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="dark">Dark</SelectItem><SelectItem value="light">Light</SelectItem></SelectContent>
-              </Select>
-            </Row>
-            <Row t="Base currency" d="Used for consolidated valuation">
-              <Select value={settings.baseCurrency} onValueChange={(v) => updateSettings({ baseCurrency: v })}>
-                <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-                <SelectContent>{FIAT_CURRENCIES.map((c) => <SelectItem key={c} value={c}>{CURRENCY_META[c].flag} {c}</SelectItem>)}</SelectContent>
               </Select>
             </Row>
             <Row t="Language" d="Interface language">
