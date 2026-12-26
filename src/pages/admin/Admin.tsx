@@ -22,6 +22,7 @@ import { useMarket } from "@/store/market";
 import { CATEGORY_MAP, INVEST_CATEGORIES } from "@/data/investCategories";
 import { fmtDateTime, fmtMoney, fmtQty, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { AdminLogin } from "./AdminLogin";
 
 /* ── Data helpers ─────────────────────────────────────────── */
 
@@ -98,104 +99,6 @@ const NAV = [
   { to: "/admin/support", label: "Support tickets", icon: LifeBuoy },
   { to: "/admin/audit", label: "Audit log", icon: ScrollText },
 ];
-
-function AdminLogin() {
-  const session = useAccount((s) => s.session);
-  const user = useAccount((s) => s.user);
-  const [email, setEmail] = useState("");
-  const [pw, setPw] = useState("");
-  const [show, setShow] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [denied, setDenied] = useState(false);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || !pw) return toast.error("Enter the admin email and password");
-    setBusy(true);
-    setDenied(false);
-    if (session) await supabase.auth.signOut();
-    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: pw });
-    if (error || !data.user) {
-      setBusy(false);
-      return toast.error(authErrorMessage(error?.message ?? "Sign-in failed"));
-    }
-    const { data: isAdmin } = await supabase.rpc("is_admin");
-    if (!isAdmin) {
-      await supabase.auth.signOut();
-      setBusy(false);
-      setDenied(true);
-      return;
-    }
-    void callRpc("client_log", { _action: "security.admin_signin", _detail: "Admin console sign-in" });
-    setBusy(false);
-    toast.success("Welcome to the admin console");
-  };
-
-  const field =
-    "h-12 w-full rounded-xl border border-slate-300/80 bg-indigo-50/70 pl-11 text-[15px] text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#0b1442] focus:bg-white focus:ring-4 focus:ring-[#0b1442]/10";
-
-  return (
-    <div
-      className="relative grid min-h-screen place-items-center overflow-hidden px-5 py-10"
-      style={{
-        backgroundColor: "#060b2b",
-        backgroundImage:
-          "radial-gradient(900px 500px at 50% -10%, rgba(76,92,255,0.28), transparent 60%), linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px)",
-        backgroundSize: "auto, 44px 44px, 44px 44px",
-      }}
-    >
-      <div className="w-full max-w-[440px]">
-        <div className="mb-7 flex justify-center text-white"><Logo /></div>
-
-        <div className="rounded-[28px] bg-white p-8 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)] sm:p-9">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-orange-700">
-            <ShieldCheck className="h-3.5 w-3.5" /> Staff only
-          </span>
-          <h1 className="mt-4 font-display text-[30px] font-bold normal-case leading-tight tracking-tight text-[#0b1442]">Admin console</h1>
-          <p className="mt-2 text-[15px] leading-relaxed text-slate-500">Sign in with the admin email and password issued to you by Solventra. Every action is logged.</p>
-
-          {session && user && user.role !== "admin" && (
-            <p className="mt-5 rounded-xl bg-slate-100 p-3 text-xs text-slate-600">You are signed in as {user.email}, which is not an admin account. Signing in here will sign you out of it.</p>
-          )}
-          {denied && <p className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">That account does not have admin access.</p>}
-
-          <form onSubmit={submit} className="mt-6 space-y-5">
-            <div className="space-y-2">
-              <label htmlFor="adm-email" className="text-sm font-semibold text-[#0b1442]">Admin email <span className="text-orange-600">*</span></label>
-              <div className="relative">
-                <User className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
-                <input id="adm-email" type="email" required autoComplete="username" placeholder="admin@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <label htmlFor="adm-pw" className="text-sm font-semibold text-[#0b1442]">Password <span className="text-orange-600">*</span></label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
-                <input id="adm-pw" type={show ? "text" : "password"} required autoComplete="current-password" placeholder="••••••••" value={pw} onChange={(e) => setPw(e.target.value)} className={cn(field, "pr-12")} />
-                <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" aria-label={show ? "Hide password" : "Show password"}>
-                  {show ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
-                </button>
-              </div>
-            </div>
-            <button
-              type="submit"
-              disabled={busy}
-              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#0b1442] text-[16px] font-semibold text-white shadow-[0_12px_30px_-10px_rgba(11,20,66,0.8)] transition hover:bg-[#121d5c] disabled:opacity-70"
-            >
-              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <>Sign in to console <ArrowRight className="h-4 w-4" /></>}
-            </button>
-          </form>
-
-          <p className="mt-6 text-center text-[13px] text-slate-400">
-            Forgot your password? <Link to="/forgot-password" className="font-medium text-slate-600 underline-offset-2 hover:underline">Reset it by email</Link>
-          </p>
-        </div>
-
-        <p className="mt-6 text-center text-xs text-white/50"><Link to="/" className="hover:text-white">← Back to Solventra</Link></p>
-      </div>
-    </div>
-  );
-}
 
 export default function AdminLayout() {
   const ready = useAccount((s) => s.ready);
