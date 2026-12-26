@@ -722,8 +722,8 @@ export function AdminTransactions() {
 
 /* ── Deposit wallets ──────────────────────────────────────── */
 
-interface WalletForm { id?: string; asset: string; network: string; address: string; memo: string; label: string; active: boolean; sort: string }
-const blankWallet: WalletForm = { asset: "USDT", network: "TRC20", address: "", memo: "", label: "", active: true, sort: "0" };
+interface WalletForm { id?: string; asset: string; network: string; address: string; memo: string; label: string; active: boolean; sort: string; is_test: boolean }
+const blankWallet: WalletForm = { asset: "USDT", network: "TRC20", address: "", memo: "", label: "", active: true, sort: "0", is_test: false };
 
 export function AdminWallets() {
   const { data, loading } = useLive(
@@ -738,11 +738,12 @@ export function AdminWallets() {
     if (!edit) return;
     const row = {
       asset: edit.asset.trim().toUpperCase(),
-      network: edit.network.trim().toUpperCase(),
+      network: edit.network.trim(),
       address: edit.address.trim(),
       memo: edit.memo.trim() || null,
-      label: edit.label.trim() || null,
+      label: edit.label.trim(),
       active: edit.active,
+      is_test: edit.is_test,
       sort: parseInt(edit.sort, 10) || 0,
     };
     if (!/^[A-Z0-9]{2,10}$/.test(row.asset)) return toast.error("Coin symbol must be 2–10 letters or digits, e.g. USDT");
@@ -774,6 +775,9 @@ export function AdminWallets() {
   return (
     <div>
       <H title="Deposit wallets" desc="Customers send crypto to these addresses. Changes appear on every customer's dashboard immediately." />
+      {data.some((w) => w.is_test && w.active) && (
+        <div className="mb-4 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm text-warning">Test addresses are live. Customers are warned not to send funds to them. Edit each one with your real address and switch off “Test address”.</div>
+      )}
       <div className="mb-3 flex justify-end">
         <Button size="sm" onClick={() => setEdit({ ...blankWallet })}><Plus /> Add wallet</Button>
       </div>
@@ -786,7 +790,7 @@ export function AdminWallets() {
             <tbody>
               {data.map((w) => (
                 <tr key={w.id} className="border-t border-border/60">
-                  <td className="px-4 py-3"><div className="font-medium">{w.asset}</div>{w.label && <div className="text-xs text-muted-foreground">{w.label}</div>}</td>
+                  <td className="px-4 py-3"><div className="font-medium">{w.asset}</div>{w.label && <div className="text-xs text-muted-foreground">{w.label}</div>}{w.is_test && <span className="mt-1 inline-block rounded bg-danger px-1.5 py-px text-[10px] font-semibold text-white">TEST</span>}</td>
                   <td>{w.network}</td>
                   <td>
                     <div className="flex items-center gap-1.5">
@@ -798,7 +802,7 @@ export function AdminWallets() {
                   <td><Switch checked={w.active} onCheckedChange={() => void toggle(w)} /></td>
                   <td className="px-4 text-right">
                     <div className="flex justify-end gap-2">
-                      <Button size="sm" variant="outline" onClick={() => setEdit({ id: w.id, asset: w.asset, network: w.network, address: w.address, memo: w.memo ?? "", label: w.label ?? "", active: w.active, sort: String(w.sort ?? 0) })}><Pencil /> Edit</Button>
+                      <Button size="sm" variant="outline" onClick={() => setEdit({ id: w.id, asset: w.asset, network: w.network, address: w.address, memo: w.memo ?? "", label: w.label ?? "", active: w.active, sort: String(w.sort ?? 0), is_test: !!w.is_test })}><Pencil /> Edit</Button>
                       <Button size="sm" variant="ghost" onClick={() => void remove(w)}><Trash2 /></Button>
                     </div>
                   </td>
@@ -820,7 +824,7 @@ export function AdminWallets() {
             <div className="grid gap-3">
               <div className="grid grid-cols-2 gap-3">
                 <Fld label="Coin symbol"><Input value={edit.asset} placeholder="USDT" onChange={(e) => setEdit({ ...edit, asset: e.target.value.toUpperCase() })} /></Fld>
-                <Fld label="Network"><Input value={edit.network} placeholder="TRC20" onChange={(e) => setEdit({ ...edit, network: e.target.value.toUpperCase() })} /></Fld>
+                <Fld label="Network"><Input value={edit.network} placeholder="TRC20" onChange={(e) => setEdit({ ...edit, network: e.target.value })} /></Fld>
               </div>
               <Fld label="Wallet address"><Input className="num" value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></Fld>
               <div className="grid grid-cols-2 gap-3">
@@ -831,6 +835,10 @@ export function AdminWallets() {
                 <Fld label="Display order"><Input inputMode="numeric" value={edit.sort} onChange={(e) => setEdit({ ...edit, sort: e.target.value.replace(/[^0-9-]/g, "") })} /></Fld>
                 <label className="flex h-10 items-center gap-2 text-sm"><Switch checked={edit.active} onCheckedChange={(v) => setEdit({ ...edit, active: v })} /> Show to customers</label>
               </div>
+              <label className="flex items-start gap-2 rounded-lg border border-border p-3 text-sm">
+                <Switch checked={edit.is_test} onCheckedChange={(v) => setEdit({ ...edit, is_test: v })} />
+                <span><span className="font-medium">Test address</span><span className="block text-xs text-muted-foreground">Customers see a “do not send real funds” warning. Switch off once this is your real address.</span></span>
+              </label>
               <div className="flex justify-end gap-2 pt-1">
                 <Button variant="outline" onClick={() => setEdit(null)}>Cancel</Button>
                 <Button disabled={busy} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />} Save wallet</Button>

@@ -23,10 +23,12 @@ create table if not exists public.deposit_wallets (
   label text not null default '',
   active boolean not null default true,
   sort int not null default 100,
+  is_test boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (asset, network)
 );
+alter table public.deposit_wallets add column if not exists is_test boolean not null default false;
 alter table public.deposit_wallets enable row level security;
 
 drop policy if exists "deposit wallets: users read active" on public.deposit_wallets;
@@ -59,6 +61,19 @@ begin
     alter publication supabase_realtime add table public.deposit_wallets;
   end if;
 end $$;
+
+-- Placeholder wallets so the deposit flow can be tried before real addresses
+-- are added. The addresses are deliberately invalid, so no wallet or exchange
+-- will send coins to them, and every screen marks them as test addresses.
+-- Replace them in Admin → Deposit wallets (edit the address and switch off
+-- "Test address"), or delete them.
+insert into public.deposit_wallets (asset, network, address, label, sort, is_test) values
+  ('USDT', 'TRC20',   'TEST-ADDRESS-USDT-TRC20-DO-NOT-SEND',  'Tether (Tron) · test',     10, true),
+  ('USDT', 'ERC20',   'TEST-ADDRESS-USDT-ERC20-DO-NOT-SEND',  'Tether (Ethereum) · test', 20, true),
+  ('USDC', 'ERC20',   'TEST-ADDRESS-USDC-ERC20-DO-NOT-SEND',  'USD Coin · test',          30, true),
+  ('BTC',  'Bitcoin', 'TEST-ADDRESS-BTC-BITCOIN-DO-NOT-SEND', 'Bitcoin · test',           40, true),
+  ('ETH',  'ERC20',   'TEST-ADDRESS-ETH-ERC20-DO-NOT-SEND',   'Ether · test',             50, true)
+on conflict (asset, network) do nothing;
 
 -- ── Deposit requests (client) ──────────────────────────────────────────
 create or replace function public.request_deposit(_wallet uuid, _amount numeric, _tx_hash text)

@@ -298,6 +298,7 @@ export interface DepositWallet {
   label: string;
   active: boolean;
   sort: number;
+  isTest: boolean;
 }
 
 /* ── helpers ─────────────────────────────────────────────── */
@@ -409,7 +410,7 @@ const num = (v: unknown) => (v === null || v === undefined ? undefined : Number(
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function mapWallet(r: any): DepositWallet {
-  return { id: r.id, asset: r.asset, network: r.network, address: r.address, memo: r.memo ?? undefined, label: r.label ?? "", active: r.active, sort: r.sort };
+  return { id: r.id, asset: r.asset, network: r.network, address: r.address, memo: r.memo ?? undefined, label: r.label ?? "", active: r.active, sort: r.sort, isTest: !!r.is_test };
 }
 
 function mapProduct(r: any): InvestmentProduct {

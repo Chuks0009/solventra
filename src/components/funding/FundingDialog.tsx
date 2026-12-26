@@ -156,7 +156,7 @@ function DepositForm({ initialAsset, onDone }: { initialAsset?: string; onDone: 
           <label className="label-xs">Network</label>
           <Select value={walletId} onValueChange={setWalletId}>
             <SelectTrigger className="h-11 bg-surface"><SelectValue placeholder="Network" /></SelectTrigger>
-            <SelectContent>{networks.map((w) => <SelectItem key={w.id} value={w.id}>{w.network}</SelectItem>)}</SelectContent>
+            <SelectContent>{networks.map((w) => <SelectItem key={w.id} value={w.id}>{w.network}{w.isTest ? " · TEST" : ""}</SelectItem>)}</SelectContent>
           </Select>
         </div>
       </div>
@@ -170,12 +170,18 @@ function DepositForm({ initialAsset, onDone }: { initialAsset?: string; onDone: 
 
       {wallet && (
         <div className="space-y-3 rounded-xl border border-border bg-surface-2 p-4">
+          {wallet.isTest && (
+            <div className="flex gap-2 rounded-lg border border-danger/40 bg-danger-soft p-3 text-[12.5px] text-danger">
+              <TriangleAlert className="mt-px h-4 w-4 shrink-0" />
+              <div><span className="font-semibold">Test wallet address. Do not send real funds.</span> This address is a placeholder while deposits are being set up. Coins sent to it cannot be received or credited.</div>
+            </div>
+          )}
           <div className="flex items-center justify-between text-xs">
             <span className="text-muted-foreground">Send exactly</span>
             <span className="num text-sm font-semibold">{amt > 0 && price > 0 ? `≈ ${fmtQty(amt / price)} ${wallet.asset}` : `— ${wallet.asset}`}</span>
           </div>
           <div>
-            <div className="label-xs mb-1.5">To this {wallet.asset} address ({wallet.network})</div>
+            <div className="label-xs mb-1.5">To this {wallet.asset} address ({wallet.network}){wallet.isTest && <span className="ml-1.5 rounded bg-danger px-1.5 py-px text-[10px] font-semibold text-white">TEST</span>}</div>
             <div className="flex items-center gap-2 rounded-lg border border-border bg-background p-2.5">
               <span className="num min-w-0 flex-1 break-all text-[13px]">{wallet.address}</span>
               <Button size="sm" variant="secondary" className="h-8 shrink-0" onClick={() => copy(wallet.address, "Address")}><Copy /> Copy</Button>
