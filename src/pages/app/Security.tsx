@@ -1,18 +1,15 @@
 import { useState } from "react";
-import { ShieldCheck, Smartphone, KeyRound, LogOut, Trash2, Plus, CheckCircle2, XCircle, Lock, ListChecks, LifeBuoy, Loader2 } from "lucide-react";
+import { Smartphone, KeyRound, CheckCircle2, XCircle, Lock, ListChecks, LifeBuoy, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { authErrorMessage } from "@/lib/backend";
 import { toast } from "sonner";
-import { PageHeader, StatusBadge } from "@/components/common";
+import { PageHeader } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAccount } from "@/store/account";
-import { INSTRUMENTS } from "@/data/instruments";
-import { fmtDateTime, timeAgo } from "@/lib/format";
+import { fmtDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const QUIZ = [
@@ -25,22 +22,16 @@ const QUIZ = [
 export default function Security() {
   const user = useAccount((s) => s.user)!;
   const session = useAccount((s) => s.session);
-  const allowlist = useAccount((s) => s.allowlist);
   const audit = useAccount((s) => s.audit);
-  const revokeSession = useAccount((s) => s.revokeSession);
-  const addAllowlist = useAccount((s) => s.addAllowlist);
-  const removeAllowlist = useAccount((s) => s.removeAllowlist);
   const complete = useAccount((s) => s.completeAppropriateness);
   const log = useAccount((s) => s.log);
   const [quiz, setQuiz] = useState(false);
   const [answers, setAnswers] = useState<number[]>([]);
-  const [addOpen, setAddOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const [pw, setPw] = useState({ a: "", b: "" });
   const [pwBusy, setPwBusy] = useState(false);
   const google = session?.user.app_metadata?.provider === "google";
   const emailConfirmed = !!session?.user.email_confirmed_at;
-  const [wl, setWl] = useState({ label: "", asset: "BTC", network: "Bitcoin", address: "" });
 
   const checks: [string, boolean][] = [
     ["Email address confirmed", emailConfirmed],
@@ -72,12 +63,9 @@ export default function Security() {
     passed ? toast.success("Assessment passed", { description: "Recorded. Leveraged products will be available once they launch." }) : toast.error(`${correct}/${QUIZ.length} correct`, { description: "Leveraged products remain restricted. You may retake the assessment." });
   };
 
-  const crypto = INSTRUMENTS.filter((i) => i.assetClass === "crypto");
-  const nets = crypto.find((c) => c.symbol === wl.asset)?.networks?.filter((n) => !n.includes("soon")) ?? [];
-
   return (
     <div>
-      <PageHeader title="Security centre" crumbs={[{ label: "Security" }]} description="Authentication, devices, withdrawal protection and trading permissions." />
+      <PageHeader title="Security centre" crumbs={[{ label: "Security" }]} description="Sign-in protection, trading permissions and account activity." />
 
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
         <div className="panel relative overflow-hidden p-6">
@@ -96,9 +84,6 @@ export default function Security() {
           <SettingCard icon={KeyRound} title="Password" body={google ? "You sign in with Google. You can also set a password for email sign-in." : "Change the password you use to sign in."}>
             <Button size="sm" variant="secondary" onClick={() => setPwOpen(true)}>{google ? "Set password" : "Change"}</Button>
           </SettingCard>
-          <SettingCard icon={LogOut} title="Other devices" body="Sign out everywhere except this browser, for example after using a shared computer.">
-            <Button size="sm" variant="secondary" onClick={() => { revokeSession("others"); log("security.signout_others", "Signed out other devices"); toast.success("Other devices signed out"); }}>Sign out others</Button>
-          </SettingCard>
           <SettingCard icon={Smartphone} title="Authenticator app (2FA)" body="Extra sign-in protection with a 6-digit code. Coming soon.">
             <Button size="sm" variant="secondary" disabled>Soon</Button>
           </SettingCard>
@@ -108,7 +93,7 @@ export default function Security() {
         </div>
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+      <div className="mt-4 grid gap-4">
         <div className="panel p-5">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-2 font-medium"><ListChecks className="h-4 w-4 text-muted-foreground" /> Trading permissions</h3>
@@ -134,25 +119,6 @@ export default function Security() {
           )}
         </div>
 
-        <div className="panel p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="font-medium">Withdrawal address allowlist</h3>
-            <Button size="sm" variant="secondary" onClick={() => setAddOpen(true)}><Plus /> Add address</Button>
-          </div>
-          <div className="mt-3 space-y-2">
-            {allowlist.map((a) => (
-              <div key={a.id} className="flex items-center gap-3 rounded-lg bg-surface-2 px-3 py-2.5 text-[13px]">
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium">{a.label} <span className="text-xs font-normal text-muted-foreground">· {a.asset} on {a.network}</span></div>
-                  <div className="num truncate text-[11px] text-muted-foreground">{a.address}</div>
-                </div>
-                {a.activeFrom > Date.now() ? <StatusBadge status="pending" /> : <StatusBadge status="active" />}
-                <button onClick={() => removeAllowlist(a.id)} className="text-muted-foreground hover:text-danger"><Trash2 className="h-4 w-4" /></button>
-              </div>
-            ))}
-            {!allowlist.length && <p className="py-6 text-center text-sm text-muted-foreground">No addresses yet. New addresses have a 24-hour security hold.</p>}
-          </div>
-        </div>
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
@@ -202,32 +168,6 @@ export default function Security() {
         </DialogContent>
       </Dialog>
 
-      {/* Add allowlist */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Add withdrawal address</DialogTitle>
-            <DialogDescription>New addresses become usable after a 24-hour security hold.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <Input placeholder="Label (e.g. My Ledger)" value={wl.label} onChange={(e) => setWl({ ...wl, label: e.target.value })} />
-            <div className="grid grid-cols-2 gap-2">
-              <Select value={wl.asset} onValueChange={(v) => setWl({ ...wl, asset: v, network: crypto.find((c) => c.symbol === v)?.networks?.[0] ?? "" })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent className="max-h-64">{crypto.map((c) => <SelectItem key={c.symbol} value={c.symbol}>{c.symbol}</SelectItem>)}</SelectContent>
-              </Select>
-              <Select value={wl.network} onValueChange={(v) => setWl({ ...wl, network: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{nets.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <Input placeholder="Address" className="num" value={wl.address} onChange={(e) => setWl({ ...wl, address: e.target.value.trim() })} />
-            <Button className="w-full" disabled={!wl.label || !/^[a-zA-Z0-9]{20,}$/.test(wl.address)} onClick={() => { addAllowlist(wl); setAddOpen(false); setWl({ label: "", asset: "BTC", network: "Bitcoin", address: "" }); toast.success("Address added — active in 24h"); }}>
-              <ShieldCheck /> Add address
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

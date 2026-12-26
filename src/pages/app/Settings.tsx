@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { COUNTRIES } from "@/data/countries";
 import { BadgeCheck, Upload, Camera, Building2, AlertTriangle, Loader2, CheckCircle2, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, StatusBadge } from "@/components/common";
@@ -21,16 +22,18 @@ export default function Settings() {
   const updateUser = useAccount((s) => s.updateUser);
   const updateSettings = useAccount((s) => s.updateSettings);
   const logout = useAccount((s) => s.logout);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const TABS = ["profile", "verification", "investor", "preferences", "privacy"];
+  const tab = TABS.includes(params.get("tab") ?? "") ? (params.get("tab") as string) : "profile";
   const [form, setForm] = useState({ name: user.name, phone: user.phone ?? "", country: user.country, address: user.address ?? "" });
   const [saving, setSaving] = useState(false);
 
   return (
     <div>
       <PageHeader title="Settings" crumbs={[{ label: "Settings" }]} description="Profile, verification, investor classification and preferences." />
-      <Tabs defaultValue={params.get("tab") ?? "profile"}>
+      <Tabs value={tab} onValueChange={(v) => setParams(v === "profile" ? {} : { tab: v }, { replace: true })}>
         <TabsList className="mb-4 h-auto flex-wrap justify-start gap-1 bg-surface p-1">
-          {["profile", "verification", "investor", "preferences", "privacy"].map((t) => (
+          {TABS.map((t) => (
             <TabsTrigger key={t} value={t} className="capitalize data-[state=active]:bg-surface-3">{t === "investor" ? "Investor profile" : t}</TabsTrigger>
           ))}
         </TabsList>
@@ -44,8 +47,14 @@ export default function Settings() {
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Full legal name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
               <Field label="Email"><Input value={user.email} disabled /></Field>
-              <Field label="Phone"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+234…" /></Field>
-              <Field label="Country of residence / tax residency"><Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} /></Field>
+              <Field label="Phone"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+1 555 000 0000" /></Field>
+              <Field label="Country of residence / tax residency">
+                <select value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                  <option value="" disabled>Select your country</option>
+                  {form.country && !COUNTRIES.includes(form.country) && <option value={form.country}>{form.country}</option>}
+                  {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </Field>
               <div className="sm:col-span-2"><Field label="Residential address"><Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field></div>
             </div>
             {user.kycStatus === "verified" && <p className="text-xs text-muted-foreground">Your name is verified. To change it, contact support.</p>}

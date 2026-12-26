@@ -12,6 +12,7 @@ import { useAccount, type InvestorClass } from "@/store/account";
 import { supabase } from "@/integrations/supabase/client";
 import { authErrorMessage, callRpc } from "@/lib/backend";
 import { cn } from "@/lib/utils";
+import { COUNTRIES } from "@/data/countries";
 
 function AuthShell({ children, side }: { children: React.ReactNode; side: React.ReactNode }) {
   return (
@@ -203,7 +204,7 @@ export function Register() {
   const [confirmSent, setConfirmSent] = useState(false);
   const [step, setStep] = useState(0);
   const [type, setType] = useState<"individual" | "business">("individual");
-  const [f, setF] = useState({ email: "", phone: "", password: "", name: "", dob: "", country: "Nigeria", address: "", occupation: "", classification: "retail" as InvestorClass, experience: "some", agree: false });
+  const [f, setF] = useState({ email: "", phone: "", password: "", name: "", country: "", classification: "retail" as InvestorClass, experience: "some", agree: false });
   const set = (k: keyof typeof f, v: any) => setF((s) => ({ ...s, [k]: v }));
 
   const strength = [/.{10,}/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((r) => r.test(f.password)).length;
@@ -215,10 +216,7 @@ export function Register() {
     }
     if (step === 1) {
       if (f.name.trim().split(" ").length < 2) return toast.error("Enter your full legal name");
-      if (!f.dob) return toast.error("Enter your date of birth");
-      const age = (Date.now() - new Date(f.dob).getTime()) / (365.25 * 86_400_000);
-      if (age < 18) return toast.error("You must be 18 or older");
-      if (f.address.trim().length < 6) return toast.error("Enter your residential address");
+      if (!f.country) return toast.error("Select your country of residence");
     }
     if (step === 3) {
       if (!f.agree) return toast.error("Please accept the terms and risk disclosures");
@@ -229,8 +227,7 @@ export function Register() {
         options: {
           emailRedirectTo: `${window.location.origin}${from}`,
           data: {
-            name: f.name.trim(), phone: f.phone.trim(), country: f.country, dob: f.dob, address: f.address.trim(),
-            occupation: f.occupation.trim(), account_type: type, classification: type === "business" ? "corporate" : f.classification,
+            name: f.name.trim(), phone: f.phone.trim(), country: f.country, account_type: type, classification: type === "business" ? "corporate" : f.classification,
           },
         },
       });
@@ -279,7 +276,7 @@ export function Register() {
                 ))}
               </div>
               <F label="Email"><Input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} className="h-12 bg-surface" placeholder="you@example.com" /></F>
-              <F label="Phone (optional)"><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} className="h-12 bg-surface" placeholder="+234 800 000 0000" /></F>
+              <F label="Phone (optional)"><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} className="h-12 bg-surface" placeholder="+1 555 000 0000" /></F>
               <F label="Password">
                 <Input type="password" value={f.password} onChange={(e) => set("password", e.target.value)} className="h-12 bg-surface" placeholder="At least 10 characters" />
                 <div className="mt-2 flex gap-1">{[0, 1, 2, 3].map((n) => <div key={n} className={cn("h-1 flex-1 rounded-full", n < strength ? (strength >= 3 ? "bg-success" : "bg-warning") : "bg-surface-3")} />)}</div>
@@ -291,16 +288,12 @@ export function Register() {
               <h1 className="text-[18px] leading-snug">{type === "business" ? "Authorised representative" : "Personal details"}</h1>
               <p className="text-sm text-muted-foreground">Must match your identity document.</p>
               <F label="Full legal name"><Input value={f.name} onChange={(e) => set("name", e.target.value)} className="h-12 bg-surface" /></F>
-              <div className="grid grid-cols-2 gap-3">
-                <F label="Date of birth"><Input type="date" value={f.dob} onChange={(e) => set("dob", e.target.value)} className="h-12 bg-surface" /></F>
-                <F label="Country of residence">
-                  <select value={f.country} onChange={(e) => set("country", e.target.value)} className="h-12 w-full rounded-md border border-input bg-surface px-3 text-sm">
-                    {["Nigeria", "Ghana", "Kenya", "South Africa", "United Kingdom", "Germany", "France", "UAE", "Singapore", "United States", "Canada"].map((c) => <option key={c}>{c}</option>)}
-                  </select>
-                </F>
-              </div>
-              <F label="Residential address"><Input value={f.address} onChange={(e) => set("address", e.target.value)} className="h-12 bg-surface" /></F>
-              <F label="Occupation"><Input value={f.occupation} onChange={(e) => set("occupation", e.target.value)} className="h-12 bg-surface" /></F>
+              <F label="Country of residence">
+                <select value={f.country} onChange={(e) => set("country", e.target.value)} className={cn("h-12 w-full rounded-md border border-input bg-surface px-3 text-sm", !f.country && "text-muted-foreground")}>
+                  <option value="" disabled>Select your country</option>
+                  {COUNTRIES.map((c) => <option key={c} value={c} className="text-foreground">{c}</option>)}
+                </select>
+              </F>
             </>
           )}
           {step === 2 && (
@@ -335,7 +328,7 @@ export function Register() {
               </div>
               <label className="flex items-start gap-2 text-xs text-muted-foreground">
                 <input type="checkbox" checked={f.agree} onChange={() => set("agree", !f.agree)} className="mt-0.5 accent-[hsl(var(--primary))]" />
-                I accept the Terms, Privacy Policy and risk disclosures, and understand that investments can lose value.
+                I confirm I am 18 or older, accept the Terms, Privacy Policy and risk disclosures, and understand that investments can lose value.
               </label>
             </>
           )}

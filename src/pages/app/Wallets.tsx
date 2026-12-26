@@ -1,10 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { ArrowDownToLine, ArrowUpFromLine, Repeat, Link2, ShieldCheck, Lock, KeyRound, Network, Copy, ExternalLink } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Repeat, ShieldCheck, Lock, Network } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, AssetIcon, ChangePill, Stat, SimBadge, StatusBadge, TiltCard, EmptyState, FlashPrice } from "@/components/common";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { usePortfolio } from "@/hooks/usePortfolio";
 import { useAccount, balancesOf } from "@/store/account";
 import { useMarket, changePct } from "@/store/market";
@@ -17,9 +16,8 @@ import { cn } from "@/lib/utils";
 const CATEGORIES = [
   { id: "trading", label: "Trading wallet", desc: "Spot balances available for trading", icon: Repeat },
   { id: "funding", label: "Funding wallet", desc: "Deposits & withdrawals in transit", icon: ArrowDownToLine },
-  { id: "earn", label: "Earn wallet", desc: "Staked and yield-bearing balances", icon: ShieldCheck },
+  { id: "earn", label: "Investments", desc: "Crypto and gold held in your investments", icon: ShieldCheck },
   { id: "custody", label: "Institutional custody", desc: "Segregated cold storage (eligible clients)", icon: Lock },
-  { id: "self", label: "Self-custody", desc: "Connect an external wallet (read-only)", icon: KeyRound },
 ];
 
 export default function Wallets() {
@@ -29,7 +27,6 @@ export default function Wallets() {
   const quotes = useMarket((s) => s.quotes);
   const openFunding = useUI((s) => s.openFunding);
   const nav = useNavigate();
-  const [connect, setConnect] = useState(false);
   const [hideZero, setHideZero] = useState(true);
 
   const cryptoHoldings = p.holdings.filter((h) => h.inst.assetClass === "crypto");
@@ -53,7 +50,6 @@ export default function Wallets() {
         description="Digital-asset balances across supported blockchain networks and wallet types."
         actions={
           <>
-            <Button variant="secondary" size="sm" onClick={() => setConnect(true)}><Link2 /> Connect wallet</Button>
             <Button variant="secondary" size="sm" onClick={() => openFunding("convert", "USDC")}><Repeat /> Convert</Button>
             <Button variant="secondary" size="sm" onClick={() => openFunding("withdraw", "BTC")}><ArrowUpFromLine /> Withdraw</Button>
             <Button size="sm" onClick={() => openFunding("deposit", "BTC")}><ArrowDownToLine /> Deposit</Button>
@@ -68,14 +64,14 @@ export default function Wallets() {
         <Stat label="In transit" value={pendingCount} sub="Pending withdrawals" />
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {CATEGORIES.map((c) => {
           const locked = c.id === "custody" && !["institutional", "corporate"].includes(user.classification);
           const val = c.id === "trading" ? cryptoUSD : c.id === "earn" ? earnUSD : c.id === "funding" ? 0 : null;
           return (
             <TiltCard key={c.id} className="rounded-xl" intensity={6}>
               <button
-                onClick={() => (c.id === "self" ? setConnect(true) : c.id === "earn" ? nav("/app/invest") : c.id === "funding" ? nav("/app/reports") : c.id === "custody" ? toast(locked ? "Institutional custody is available to institutional and corporate clients." : "Custody dashboard is coming soon.") : undefined)}
+                onClick={() => (c.id === "earn" ? nav("/app/invest") : c.id === "funding" ? nav("/app/reports") : c.id === "custody" ? toast(locked ? "Institutional custody is available to institutional and corporate clients." : "Custody dashboard is coming soon.") : undefined)}
                 className={cn("panel h-full w-full p-4 text-left transition-colors hover:border-primary/30", c.id === "trading" && "border-primary/40 bg-primary/[0.04]")}
               >
                 <div className="flex items-center justify-between">
@@ -125,35 +121,14 @@ export default function Wallets() {
 
       <SecurityNote />
 
-      <Dialog open={connect} onOpenChange={setConnect}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Connect an external wallet</DialogTitle>
-            <DialogDescription>Read-only connection to view balances held in your own self-custody wallet.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            {["WalletConnect", "Browser extension wallet", "Hardware wallet (via WalletConnect)"].map((w) => (
-              <button key={w} onClick={() => toast("Wallet connectivity provider not yet integrated", { description: "This requires a wallet-connectivity SDK in Phase 2." })} className="flex w-full items-center gap-3 rounded-lg border border-border p-3 text-left text-sm hover:bg-surface-2">
-                <KeyRound className="h-4 w-4 text-primary" /> {w}
-                <ExternalLink className="ml-auto h-3.5 w-3.5 text-muted-foreground" />
-              </button>
-            ))}
-          </div>
-          <div className="rounded-lg border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
-            Solventra will never ask for your seed phrase or private keys. Anyone requesting them is attempting fraud.
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
 
 function SecurityNote() {
   return (
-    <div className="mt-4 grid gap-3 md:grid-cols-3">
+    <div className="mt-4 grid gap-3">
       {[
-        ["Never share your seed phrase", "Solventra staff and systems will never ask for private keys or recovery phrases."],
-        ["Withdrawal allowlisting", "New addresses are subject to a 24-hour security hold. Manage them in the Security centre."],
         ["Verify the network", "Tokens with the same symbol on different chains are different assets. Always confirm the network."],
       ].map(([t, b]) => (
         <div key={t} className="panel flex gap-3 p-4">
@@ -171,7 +146,6 @@ export function WalletDetail() {
   const ledger = useAccount((s) => s.ledger);
   const txs = useAccount((s) => s.transactions);
   const orders = useAccount((s) => s.orders);
-  const allowlist = useAccount((s) => s.allowlist);
   const nav = useNavigate();
   const q = useMarket((s) => s.quotes[`${asset}-USD`]);
   const openFunding = useUI((s) => s.openFunding);
@@ -239,17 +213,6 @@ export function WalletDetail() {
           <EmptyState title="No transactions yet" body={`Deposits, withdrawals and trades for ${asset} appear here.`} />
         )}
       </div>
-      {allowlist.filter((a) => a.asset === asset).length > 0 && (
-        <div className="panel mt-4 p-5">
-          <h3 className="font-medium">Allowlisted addresses</h3>
-          {allowlist.filter((a) => a.asset === asset).map((a) => (
-            <div key={a.id} className="mt-2 flex justify-between text-[13px]"><span>{a.label} · {a.network}</span><span className="num text-muted-foreground">{a.address.slice(0, 10)}…{a.address.slice(-6)}</span></div>
-          ))}
-        </div>
-      )}
-      <p className="mt-4 text-xs text-muted-foreground">
-        <Link to="/app/security" className="text-primary hover:underline">Manage withdrawal allowlist →</Link>
-      </p>
     </div>
   );
 }

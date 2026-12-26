@@ -29,7 +29,6 @@ const Portfolio = lazy(() => import("@/pages/app/Portfolio"));
 const Wallets = lazy(() => import("@/pages/app/Wallets"));
 const WalletDetail = lazy(() => import("@/pages/app/Wallets").then((m) => ({ default: m.WalletDetail })));
 const Accounts = lazy(() => import("@/pages/app/Accounts"));
-const Research = lazy(() => import("@/pages/app/Research"));
 const Reports = lazy(() => import("@/pages/app/Reports"));
 const Notifications = lazy(() => import("@/pages/app/Notifications"));
 const Security = lazy(() => import("@/pages/app/Security"));
@@ -111,7 +110,7 @@ export default function App() {
                 <Route path="wallets/:asset" element={<WalletDetail />} />
                 <Route path="accounts" element={<Accounts />} />
                 <Route path="earn" element={<Navigate to="/app/invest" replace />} />
-                <Route path="research" element={<Research />} />
+                <Route path="research" element={<Navigate to="/app/markets" replace />} />
                 <Route path="reports" element={<Reports />} />
                 <Route path="notifications" element={<Notifications />} />
                 <Route path="security" element={<Security />} />

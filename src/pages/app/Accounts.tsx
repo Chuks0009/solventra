@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, Repeat, Plus, Info, Landmark } from "lucide-react";
-import { PageHeader, TiltCard, Stat, StatusBadge, SimBadge } from "@/components/common";
+import { PageHeader, TiltCard, Stat, StatusBadge, LiveBadge } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { usePortfolio } from "@/hooks/usePortfolio";
 import { useAccount } from "@/store/account";
@@ -41,11 +41,6 @@ export default function Accounts() {
           </>
         }
       />
-
-      <div className="mb-4 flex gap-2 rounded-xl border border-border bg-surface p-3 text-xs text-muted-foreground">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-        Currency balances shown here are e-money / client-money balances held through partner institutions — they are not bank deposit accounts unless explicitly provided by an authorised banking partner. Demo balances only.
-      </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Total cash (USD equiv.)" value={fmtMoney(p.cashUSD, "USD")} sub={`${held.length} currencies`} />
@@ -130,7 +125,7 @@ export default function Accounts() {
           </div>
         </div>
         <div className="panel p-5">
-          <div className="flex items-center justify-between"><h3 className="font-medium">FX reference rates</h3><SimBadge /></div>
+          <div className="flex items-center justify-between"><h3 className="font-medium">FX reference rates</h3><LiveBadge /></div>
           <div className="mt-3 divide-y divide-border/60 text-[13px]">
             {["EUR", "GBP", "NGN", "JPY", "ZAR", "AED", "KES", "GHS"].map((c) => (
               <div key={c} className="flex justify-between py-2">
@@ -139,7 +134,7 @@ export default function Accounts() {
               </div>
             ))}
           </div>
-          <div className="mt-4 flex items-start gap-2 text-[11px] text-muted-foreground"><Landmark className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Local account details (IBAN, sort code, NUBAN) are issued only via an authorised banking partner in Phase 2.</div>
+          <div className="mt-4 flex items-start gap-2 text-[11px] text-muted-foreground"><Landmark className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Rates refresh every 10 minutes. Currency conversions use the live rate plus a 0.3% spread.</div>
         </div>
       </div>
     </div>
