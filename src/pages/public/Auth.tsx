@@ -7,6 +7,7 @@ import { z } from "zod";
 import { Logo } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/common/PasswordInput";
 import { Globe3D } from "@/components/three/Scene3D";
 import { useAccount, type InvestorClass } from "@/store/account";
 import { supabase } from "@/integrations/supabase/client";
@@ -183,10 +184,10 @@ export function ResetPassword() {
         <form onSubmit={submit} className="space-y-4">
           <h1 className="text-[22px] leading-snug">Choose a new password</h1>
           <F label="New password">
-            <Input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} className="h-12 bg-surface" placeholder="At least 10 characters" />
+            <PasswordInput autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} className="h-12 bg-surface" placeholder="At least 10 characters" />
             <div className="mt-2 flex gap-1">{[0, 1, 2, 3].map((n) => <div key={n} className={cn("h-1 flex-1 rounded-full", n < strength ? (strength >= 3 ? "bg-success" : "bg-warning") : "bg-surface-3")} />)}</div>
           </F>
-          <F label="Confirm password"><Input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} className="h-12 bg-surface" /></F>
+          <F label="Confirm password"><PasswordInput autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} className="h-12 bg-surface" /></F>
           <Button type="submit" size="lg" className="w-full" disabled={busy || !session}>{busy ? <Loader2 className="animate-spin" /> : null} Update password</Button>
         </form>
       )}
@@ -219,7 +220,7 @@ export function Register() {
       if (!f.country) return toast.error("Select your country of residence");
     }
     if (step === 3) {
-      if (!f.agree) return toast.error("Please accept the terms and risk disclosures");
+      if (!f.agree) return toast.error("Please accept the Terms, Privacy Policy and Disclosures");
       setBusy(true);
       const { data, error } = await supabase.auth.signUp({
         email: f.email.trim(),
@@ -278,7 +279,7 @@ export function Register() {
               <F label="Email"><Input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} className="h-12 bg-surface" placeholder="you@example.com" /></F>
               <F label="Phone (optional)"><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} className="h-12 bg-surface" placeholder="+1 555 000 0000" /></F>
               <F label="Password">
-                <Input type="password" value={f.password} onChange={(e) => set("password", e.target.value)} className="h-12 bg-surface" placeholder="At least 10 characters" />
+                <PasswordInput value={f.password} onChange={(e) => set("password", e.target.value)} className="h-12 bg-surface" placeholder="At least 10 characters" />
                 <div className="mt-2 flex gap-1">{[0, 1, 2, 3].map((n) => <div key={n} className={cn("h-1 flex-1 rounded-full", n < strength ? (strength >= 3 ? "bg-success" : "bg-warning") : "bg-surface-3")} />)}</div>
               </F>
             </>
@@ -328,7 +329,7 @@ export function Register() {
               </div>
               <label className="flex items-start gap-2 text-xs text-muted-foreground">
                 <input type="checkbox" checked={f.agree} onChange={() => set("agree", !f.agree)} className="mt-0.5 accent-[hsl(var(--primary))]" />
-                I confirm I am 18 or older, accept the Terms, Privacy Policy and risk disclosures, and understand that investments can lose value.
+                I confirm I am 18 or older and accept the Terms, Privacy Policy and Disclosures.
               </label>
             </>
           )}

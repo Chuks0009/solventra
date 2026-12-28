@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/common/PasswordInput";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAccount } from "@/store/account";
 import { fmtDateTime } from "@/lib/format";
@@ -135,9 +136,9 @@ export default function Security() {
       <Dialog open={pwOpen} onOpenChange={setPwOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>{google ? "Set a password" : "Change password"}</DialogTitle><DialogDescription>Use at least 10 characters with upper case, a number and a symbol.</DialogDescription></DialogHeader>
-          <Input type="password" autoComplete="new-password" placeholder="New password" value={pw.a} onChange={(e) => setPw({ ...pw, a: e.target.value })} />
+          <PasswordInput autoComplete="new-password" placeholder="New password" value={pw.a} onChange={(e) => setPw({ ...pw, a: e.target.value })} />
           <div className="flex gap-1">{[0, 1, 2, 3].map((n) => <div key={n} className={cn("h-1 flex-1 rounded-full", n < strength ? (strength >= 3 ? "bg-success" : "bg-warning") : "bg-surface-3")} />)}</div>
-          <Input type="password" autoComplete="new-password" placeholder="Confirm new password" value={pw.b} onChange={(e) => setPw({ ...pw, b: e.target.value })} />
+          <PasswordInput autoComplete="new-password" placeholder="Confirm new password" value={pw.b} onChange={(e) => setPw({ ...pw, b: e.target.value })} />
           <Button disabled={pwBusy} onClick={() => void changePassword()}>{pwBusy ? <Loader2 className="animate-spin" /> : null} Save password</Button>
         </DialogContent>
       </Dialog>
